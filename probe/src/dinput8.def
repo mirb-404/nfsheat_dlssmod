@@ -1,0 +1,9 @@
+LIBRARY dinput8
+EXPORTS
+DirectInput8Create=T_DirectInput8Create
+DllCanUnloadNow=T_DllCanUnloadNow PRIVATE
+DllGetClassObject=T_DllGetClassObject PRIVATE
+DllRegisterServer=T_DllRegisterServer PRIVATE
+DllUnregisterServer=T_DllUnregisterServer PRIVATE
+GetdfDIJoystick=T_GetdfDIJoystick
+NFSHeatProbe_Version

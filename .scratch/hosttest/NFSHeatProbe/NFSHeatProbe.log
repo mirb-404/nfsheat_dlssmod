@@ -1,0 +1,18 @@
+[    0.002 t36944] NFSHeatProbe 0.7.0 loaded as dinput8.dll into E:\Github Projects\nsheat_dlssmod\.scratch\hosttest\NeedForSpeedHeatTest.exe (real DLL loaded)
+[    0.002 t36944] Config: CaptureKey=0x78 CaptureMs=20 DumpShaders=0 CBDumpMode=3 AutoCaptureSec=0
+[    0.002 t08720] Game pointer to the real D3D11CreateDevice at exe+0x17268 replaced
+[    0.003 t08720] Device creation hooks: export table ok/ok, 1 stored game pointer(s) replaced
+[    0.202 t08720] Immediate context template at d3d11+0x1D34F8 (116/117 slots match)
+[    0.202 t08720] Immediate context template: 18 slots hooked
+[    0.203 t08720] Deferred context template at d3d11+0x1D5AB8 (116/117 slots match)
+[    0.203 t08720] Deferred context template: 18 slots hooked
+[    0.203 t08720] Hooks installed: device vtable 00007FFC155F9148
+[    1.672 t36944] Context 000001A86CBAE678 immediate hooked (0 live slots patched, template yes)
+[    1.672 t36944] D3D11CreateDevice(flags 0) -> 00000000 device 000001A86A4BD150 context 000001A86CBAE678
+[    1.672 t36944] Game D3D11 device 000001A86A4BD150: feature level B000, creation flags 0, vtable 00007FFC155F9148
+[    2.742 t08720] Command: reload
+[    2.744 t08720] Config reloaded: CBDumpMode=3 CaptureMs=20 CaptureMaxMs=6000 CaptureTargetHits=4 1 target shader(s), VSSampleEvery=0
+[    2.744 t08720] Command: capture
+[    2.898 t08720] Capture 1 started (command)
+[    2.960 t08720] Capture 1 finished, 4 events
+[    2.960 t08720] Capture took 62 ms, target hits: b5cf08166525b19c=4
