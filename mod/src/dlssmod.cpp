@@ -1,0 +1,1473 @@
+// NFS Heat DLSS mod: replaces the game's TAA pass with NVIDIA DLSS (DLAA: same input and output size).
+//
+// How it works (findings in RECON.md):
+//  - Frostbite runs TAA as one compute dispatch (CS c01f6c280db39ee1) on the immediate context:
+//      t0 depth (R32G8X24, reversed Z), t1 velocity (R16G16 float, full motion in NDC units),
+//      t3 current HDR colour (RGBA16F), u2 TAA output (RGBA16F). Only TAA itself reads its other outputs.
+//  - The dispatch is hooked; when DLSS is ready the mod runs DLSS on those resources, writes the result
+//    into u2 and skips the game's TAA. When anything is missing it lets the game's TAA run unchanged.
+//  - The camera jitter is in the main-view constants (projection rows 6/7 .z), which the game writes
+//    into a 1 MB dynamic constant-buffer ring. The mod hands the game a write-watched CPU mirror of that
+//    ring on Map, copies the written pages to the real memory on Unmap and scans them for the view
+//    constants (signature: row 1 = render size and its reciprocal, perspective rows 5/8/9).
+//  - d3d11 context hooks patch the static vtable template in d3d11.dll (see probe.cpp for why).
+//
+// Output folder NFSHeatDLSS\ next to the DLL: NFSHeatDLSS.log, snap_N.png; command.txt is read and
+// deleted (one command per line: on, off, toggle, reload, reset, snap, status).
+// Loaded as dinput8.dll or version.dll (proxy; exports jump to the real system DLL).
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#include <d3d11_4.h>
+#include <stdio.h>
+#include <share.h>
+#include <stdint.h>
+#include <string.h>
+#include <math.h>
+#include <string>
+#include <vector>
+
+#include "nvsdk_ngx.h"
+#include "nvsdk_ngx_helpers.h"
+
+#include "depth_copy_cs.h" // g_csDepthCopy (fxc output of depth_copy.hlsl)
+
+#define MOD_VERSION "0.1.0"
+
+// ================================================================== proxy exports
+extern "C" void* g_thunkTargets[32];
+static const char* const kThunkNames[] = {
+    // dinput8.dll (0..5)
+    "DirectInput8Create", "DllCanUnloadNow", "DllGetClassObject", "DllRegisterServer", "DllUnregisterServer",
+    "GetdfDIJoystick",
+    // version.dll (6..22)
+    "GetFileVersionInfoA", "GetFileVersionInfoByHandle", "GetFileVersionInfoExA", "GetFileVersionInfoExW",
+    "GetFileVersionInfoSizeA", "GetFileVersionInfoSizeExA", "GetFileVersionInfoSizeExW", "GetFileVersionInfoSizeW",
+    "GetFileVersionInfoW", "VerFindFileA", "VerFindFileW", "VerInstallFileA", "VerInstallFileW", "VerLanguageNameA",
+    "VerLanguageNameW", "VerQueryValueA", "VerQueryValueW"};
+
+extern "C" INT_PTR WINAPI ThunkMissing() { return 0; }
+extern "C" __declspec(noinline) const char* WINAPI NFSHeatDLSS_Version() { return MOD_VERSION; }
+
+static HMODULE g_self;
+static HMODULE g_realDll;
+static wchar_t g_dllDir[MAX_PATH]; // folder of this DLL, with trailing backslash
+static wchar_t g_outDir[MAX_PATH]; // g_dllDir + NFSHeatDLSS\ (trailing backslash)
+
+static void InitThunks()
+{
+    for (auto& t : g_thunkTargets)
+        t = (void*)ThunkMissing;
+    wchar_t self[MAX_PATH];
+    GetModuleFileNameW(g_self, self, MAX_PATH);
+    const wchar_t* base = wcsrchr(self, L'\\');
+    base = base ? base + 1 : self;
+    int first = -1, last = -1;
+    const wchar_t* sysName = nullptr;
+    if (_wcsicmp(base, L"dinput8.dll") == 0)
+        first = 0, last = 5, sysName = L"dinput8.dll";
+    else if (_wcsicmp(base, L"version.dll") == 0)
+        first = 6, last = 22, sysName = L"version.dll";
+    if (!sysName)
+        return;
+    wchar_t p[MAX_PATH];
+    UINT n = GetSystemDirectoryW(p, MAX_PATH);
+    if (n == 0 || n > MAX_PATH - 20)
+        return;
+    lstrcatW(p, L"\\");
+    lstrcatW(p, sysName);
+    g_realDll = LoadLibraryW(p);
+    if (!g_realDll)
+        return;
+    for (int i = first; i <= last; i++)
+    {
+        FARPROC f = GetProcAddress(g_realDll, kThunkNames[i]);
+        if (f)
+            g_thunkTargets[i] = (void*)f;
+    }
+}
+
+// ================================================================== logging / config
+static CRITICAL_SECTION g_logCs;
+static FILE* g_log;
+static uint64_t g_qpcStart, g_qpcFreq;
+
+static double NowSec()
+{
+    LARGE_INTEGER li;
+    QueryPerformanceCounter(&li);
+    return (double)(li.QuadPart - g_qpcStart) / (double)g_qpcFreq;
+}
+
+static void Log(const char* fmt, ...)
+{
+    if (!g_log)
+        return;
+    char buf[2048];
+    va_list ap;
+    va_start(ap, fmt);
+    _vsnprintf_s(buf, sizeof(buf), _TRUNCATE, fmt, ap);
+    va_end(ap);
+    EnterCriticalSection(&g_logCs);
+    fprintf(g_log, "[%9.3f t%05lu] %s\n", NowSec(), GetCurrentThreadId(), buf);
+    fflush(g_log);
+    LeaveCriticalSection(&g_logCs);
+}
+
+struct Config
+{
+    int enabled = 1;            // DLAA on at start
+    int toggleKey = 0x79;       // F10
+    int preset = 11;            // DLSS render preset hint for DLAA (11 = K, 0 = DLSS default)
+    int createFlags = 0x4B;     // IsHDR | MVLowRes | DepthInverted | AutoExposure
+    float mvScaleX = -0.5f;     // MV texture -> pixels: times render width
+    float mvScaleY = 0.5f;      // times render height
+    float jitterScaleX = -1.0f; // projection row6.z -> pixels: times width/2
+    float jitterScaleY = 1.0f;  // projection row7.z -> pixels: times height/2
+    int ngxLogging = 1;         // 0 off, 1 on, 2 verbose
+    int statsEverySec = 10;
+};
+static Config g_cfg;
+static wchar_t g_iniPath[MAX_PATH];
+// TAA shader hashes: read once at startup (game threads compare against them while shaders load).
+static uint64_t g_taaHashes[8] = {0xc01f6c280db39ee1ull};
+static int g_taaHashCount = 1;
+
+static int IniInt(const wchar_t* key, int def)
+{
+    wchar_t b[64];
+    GetPrivateProfileStringW(L"DLSS", key, L"", b, 64, g_iniPath);
+    if (!b[0])
+        return def;
+    return (int)wcstol(b, nullptr, 0);
+}
+
+static float IniFloat(const wchar_t* key, float def)
+{
+    wchar_t b[64];
+    GetPrivateProfileStringW(L"DLSS", key, L"", b, 64, g_iniPath);
+    if (!b[0])
+        return def;
+    return (float)wcstod(b, nullptr);
+}
+
+static void LoadConfig(bool startup)
+{
+    Config c;
+    c.enabled = IniInt(L"Enabled", c.enabled);
+    c.toggleKey = IniInt(L"ToggleKey", c.toggleKey);
+    c.preset = IniInt(L"Preset", c.preset);
+    c.createFlags = IniInt(L"CreateFlags", c.createFlags);
+    c.mvScaleX = IniFloat(L"MVScaleX", c.mvScaleX);
+    c.mvScaleY = IniFloat(L"MVScaleY", c.mvScaleY);
+    c.jitterScaleX = IniFloat(L"JitterScaleX", c.jitterScaleX);
+    c.jitterScaleY = IniFloat(L"JitterScaleY", c.jitterScaleY);
+    c.ngxLogging = IniInt(L"NGXLogging", c.ngxLogging);
+    c.statsEverySec = IniInt(L"StatsEverySec", c.statsEverySec);
+    wchar_t tw[512];
+    GetPrivateProfileStringW(L"DLSS", L"TAAShaders", L"", tw, 512, g_iniPath);
+    if (startup && tw[0])
+    {
+        g_taaHashCount = 0;
+        for (wchar_t* q = tw; *q && g_taaHashCount < 8;)
+        {
+            wchar_t* end = nullptr;
+            unsigned long long h = wcstoull(q, &end, 16);
+            if (end == q)
+            {
+                q++;
+                continue;
+            }
+            g_taaHashes[g_taaHashCount++] = (uint64_t)h;
+            q = end;
+        }
+    }
+    g_cfg = c;
+}
+
+// ================================================================== small helpers
+template <class T> static inline void SafeRelease(T*& p)
+{
+    if (p)
+    {
+        p->Release();
+        p = nullptr;
+    }
+}
+
+static uint64_t Fnv(const void* p, size_t n)
+{
+    const uint8_t* b = (const uint8_t*)p;
+    uint64_t h = 1469598103934665603ull;
+    for (size_t i = 0; i < n; i++)
+        h = (h ^ b[i]) * 1099511628211ull;
+    return h;
+}
+
+// Set while the mod itself calls d3d11 or NGX, so the hooks pass those calls straight through.
+static thread_local int t_inMod;
+struct InModScope
+{
+    InModScope() { t_inMod++; }
+    ~InModScope() { t_inMod--; }
+};
+
+// ================================================================== vtable hooking (device)
+struct VtRec
+{
+    void** vt;
+    void* orig[160];
+};
+static VtRec g_vts[16];
+static volatile LONG g_vtCount;
+static SRWLOCK g_vtLock = SRWLOCK_INIT;
+
+static VtRec* RecFor(void** vt)
+{
+    LONG n = g_vtCount;
+    for (LONG i = 0; i < n; i++)
+        if (g_vts[i].vt == vt)
+            return &g_vts[i];
+    return nullptr;
+}
+
+static inline void* Orig(void* obj, int slot)
+{
+    VtRec* r = RecFor(*(void***)obj);
+    return r ? r->orig[slot] : nullptr;
+}
+
+static VtRec* RecCreate(void** vt) // caller holds g_vtLock exclusive
+{
+    VtRec* r = RecFor(vt);
+    if (r)
+        return r;
+    if (g_vtCount >= (LONG)(sizeof(g_vts) / sizeof(g_vts[0])))
+        return nullptr;
+    r = &g_vts[g_vtCount];
+    r->vt = vt;
+    MemoryBarrier();
+    g_vtCount = g_vtCount + 1;
+    return r;
+}
+
+static bool PatchSlot(VtRec* r, int idx, void* hook)
+{
+    void** vt = r->vt;
+    if (vt[idx] == hook)
+        return true;
+    if (r->orig[idx] && vt[idx] != r->orig[idx])
+        return true; // another layer hooked in front of us since: leave it
+    DWORD old;
+    if (!VirtualProtect(&vt[idx], sizeof(void*), PAGE_READWRITE, &old) &&
+        !VirtualProtect(&vt[idx], sizeof(void*), PAGE_EXECUTE_READWRITE, &old))
+        return false;
+    r->orig[idx] = vt[idx];
+    MemoryBarrier();
+    vt[idx] = hook;
+    DWORD tmp;
+    VirtualProtect(&vt[idx], sizeof(void*), old, &tmp);
+    return true;
+}
+
+// ================================================================== TAA shader identification
+static void* g_taaCS[32];
+static volatile LONG g_taaCount;
+static SRWLOCK g_taaLock = SRWLOCK_INIT;
+
+static void RegisterComputeShader(const void* code, SIZE_T len, void* obj)
+{
+    uint64_t h = Fnv(code, len);
+    for (int i = 0; i < g_taaHashCount; i++)
+        if (g_taaHashes[i] == h)
+        {
+            AcquireSRWLockExclusive(&g_taaLock);
+            if (g_taaCount < 32)
+            {
+                g_taaCS[g_taaCount] = obj;
+                MemoryBarrier();
+                g_taaCount = g_taaCount + 1;
+            }
+            ReleaseSRWLockExclusive(&g_taaLock);
+            Log("TAA compute shader %016llx created: %p", (unsigned long long)h, obj);
+            return;
+        }
+}
+
+static bool IsTaaShader(void* cs)
+{
+    if (!cs)
+        return false;
+    LONG n = g_taaCount;
+    for (LONG i = 0; i < n; i++)
+        if (g_taaCS[i] == cs)
+            return true;
+    return false;
+}
+
+// ================================================================== jitter from the constant ring
+// Jitter per render size, newest first wins. Written by the Unmap hook, read by the TAA dispatch hook;
+// both run on the game's render thread (immediate context).
+struct JitSlot
+{
+    uint32_t w, h;
+    float row6z, row7z;
+    uint64_t serial;
+};
+static JitSlot g_jit[8];
+static uint64_t g_jitSerial;
+
+static void StoreJitter(uint32_t w, uint32_t h, float r6z, float r7z)
+{
+    JitSlot* oldest = &g_jit[0];
+    for (auto& s : g_jit)
+    {
+        if (s.w == w && s.h == h)
+        {
+            oldest = &s;
+            break;
+        }
+        if (s.serial < oldest->serial)
+            oldest = &s;
+    }
+    oldest->w = w, oldest->h = h, oldest->row6z = r6z, oldest->row7z = r7z, oldest->serial = ++g_jitSerial;
+}
+
+static const JitSlot* FindJitter(uint32_t w, uint32_t h)
+{
+    for (auto& s : g_jit)
+        if (s.serial && s.w == w && s.h == h)
+            return &s;
+    return nullptr;
+}
+
+static inline bool IsSize(float f) { return f >= 64.0f && f <= 16384.0f && f == floorf(f); }
+
+// Looks for the main-view constants in [mem+off, mem+off+n). Layout (16-byte rows from the CB start):
+// row1 = (W, H, 1/W, 1/H), row5 = (0,0,0,1), rows 6/7 = projection x/y with the clip-space jitter in .z,
+// row8 = (0, 0, a, b), row9 = (0, 0, -1, 0).
+static void ScanForView(const uint8_t* mem, uint32_t size, uint32_t off, uint32_t n)
+{
+    uint32_t start = (off + 15) & ~15u, end = off + n;
+    for (uint32_t q = start; q + 16 <= end; q += 16)
+    {
+        const float* r1 = (const float*)(mem + q);
+        if (!IsSize(r1[0]) || !IsSize(r1[1]))
+            continue;
+        if (fabsf(r1[2] * r1[0] - 1.0f) > 1e-5f || fabsf(r1[3] * r1[1] - 1.0f) > 1e-5f)
+            continue;
+        if (q < 16 || q - 16 + 160 > size)
+            continue;
+        const float* cb = (const float*)(mem + q - 16);
+        const float* r5 = cb + 20;
+        const float* r6 = cb + 24;
+        const float* r7 = cb + 28;
+        const float* r8 = cb + 32;
+        const float* r9 = cb + 36;
+        if (r5[0] != 0 || r5[1] != 0 || r5[2] != 0 || r5[3] != 1.0f)
+            continue;
+        if (r9[0] != 0 || r9[1] != 0 || r9[2] != -1.0f || r9[3] != 0)
+            continue;
+        if (r6[1] != 0 || r7[0] != 0 || r8[0] != 0 || r8[1] != 0 || r6[0] <= 0 || r7[1] <= 0)
+            continue;
+        if (fabsf(r6[2]) > 0.05f || fabsf(r7[2]) > 0.05f)
+            continue;
+        StoreJitter((uint32_t)r1[0], (uint32_t)r1[1], r6[2], r7[2]);
+    }
+}
+
+struct Mirror
+{
+    ID3D11Buffer* buf; // not referenced: identity only
+    uint32_t size;
+    uint8_t* mem;      // write-watched copy handed to the game while mapped
+    uint8_t* real;     // the driver's mapping, valid between Map and Unmap
+    std::vector<void*> pages;
+};
+static Mirror g_mirrors[8];
+static int g_mirrorCount;
+static Mirror* g_mapped[8]; // currently mapped mirrors (render thread only)
+static int g_mappedCount;
+static volatile LONG64 g_flushedBytes;
+
+static Mirror* MirrorFor(ID3D11Buffer* b, uint32_t size)
+{
+    for (int i = 0; i < g_mirrorCount; i++)
+        if (g_mirrors[i].buf == b && g_mirrors[i].size == size)
+            return &g_mirrors[i];
+    if (g_mirrorCount >= 8)
+        return nullptr;
+    SIZE_T bytes = ((SIZE_T)size + 0xFFFF) & ~(SIZE_T)0xFFFF;
+    uint8_t* mem = (uint8_t*)VirtualAlloc(nullptr, bytes, MEM_RESERVE | MEM_COMMIT | MEM_WRITE_WATCH, PAGE_READWRITE);
+    if (!mem)
+        return nullptr;
+    Mirror& m = g_mirrors[g_mirrorCount++];
+    m.buf = b;
+    m.size = size;
+    m.mem = mem;
+    m.real = nullptr;
+    m.pages.resize(bytes / 4096 + 1);
+    ResetWriteWatch(mem, bytes);
+    Log("Constant ring %p (%u bytes) mirrored for jitter tracking", b, size);
+    return &m;
+}
+
+// Copies the pages the game wrote since Map to the driver's memory and scans them for the view constants.
+static void FlushMirror(Mirror* m)
+{
+    for (;;)
+    {
+        ULONG_PTR count = m->pages.size();
+        ULONG gran = 0;
+        if (GetWriteWatch(WRITE_WATCH_FLAG_RESET, m->mem, m->size, m->pages.data(), &count, &gran) != 0)
+        {
+            // Should not happen; fall back to copying everything so the game never sees stale data.
+            memcpy(m->real, m->mem, m->size);
+            return;
+        }
+        for (ULONG_PTR i = 0; i < count; i++)
+        {
+            uint32_t off = (uint32_t)((uint8_t*)m->pages[i] - m->mem);
+            if (off >= m->size)
+                continue;
+            uint32_t n = std::min<uint32_t>(gran, m->size - off);
+            memcpy(m->real + off, m->mem + off, n);
+            ScanForView(m->mem, m->size, off, n);
+            g_flushedBytes += n;
+        }
+        if (count < m->pages.size())
+            return;
+    }
+}
+
+// ================================================================== D3D11 context hooks
+enum
+{
+    C_Map = 14,
+    C_Unmap = 15,
+    C_Dispatch = 41,
+    C_CopyResource = 47,
+};
+typedef HRESULT(STDMETHODCALLTYPE* PFN_Map)(ID3D11DeviceContext*, ID3D11Resource*, UINT, D3D11_MAP, UINT,
+                                            D3D11_MAPPED_SUBRESOURCE*);
+typedef void(STDMETHODCALLTYPE* PFN_Unmap)(ID3D11DeviceContext*, ID3D11Resource*, UINT);
+typedef void(STDMETHODCALLTYPE* PFN_Dispatch)(ID3D11DeviceContext*, UINT, UINT, UINT);
+
+struct CtxTemplate
+{
+    void** table;
+    void* orig[160];
+    bool found;
+};
+static CtxTemplate g_tmplImm;
+
+static HRESULT STDMETHODCALLTYPE Hk_Map(ID3D11DeviceContext* c, ID3D11Resource* r, UINT sub, D3D11_MAP type, UINT flags,
+                                        D3D11_MAPPED_SUBRESOURCE* m)
+{
+    HRESULT hr = ((PFN_Map)g_tmplImm.orig[C_Map])(c, r, sub, type, flags, m);
+    if (FAILED(hr) || !m || !m->pData || sub != 0 || t_inMod)
+        return hr;
+    if (type != D3D11_MAP_WRITE_DISCARD && type != D3D11_MAP_WRITE_NO_OVERWRITE)
+        return hr;
+    D3D11_RESOURCE_DIMENSION dim;
+    r->GetType(&dim);
+    if (dim != D3D11_RESOURCE_DIMENSION_BUFFER)
+        return hr;
+    D3D11_BUFFER_DESC bd;
+    ((ID3D11Buffer*)r)->GetDesc(&bd);
+    if (!(bd.BindFlags & D3D11_BIND_CONSTANT_BUFFER) || bd.ByteWidth < 262144 || g_mappedCount >= 8)
+        return hr;
+    Mirror* mi = MirrorFor((ID3D11Buffer*)r, bd.ByteWidth);
+    if (!mi || mi->real)
+        return hr; // unknown or already mapped (should not happen): leave the game's pointer alone
+    mi->real = (uint8_t*)m->pData;
+    g_mapped[g_mappedCount++] = mi;
+    m->pData = mi->mem;
+    return hr;
+}
+
+static void STDMETHODCALLTYPE Hk_Unmap(ID3D11DeviceContext* c, ID3D11Resource* r, UINT sub)
+{
+    if (sub == 0)
+        for (int i = 0; i < g_mappedCount; i++)
+            if (g_mapped[i]->buf == (ID3D11Buffer*)r)
+            {
+                Mirror* m = g_mapped[i];
+                FlushMirror(m);
+                m->real = nullptr;
+                g_mapped[i] = g_mapped[--g_mappedCount];
+                break;
+            }
+    ((PFN_Unmap)g_tmplImm.orig[C_Unmap])(c, r, sub);
+}
+
+static bool RunDlss(ID3D11DeviceContext* c, UINT gx, UINT gy);
+
+static void STDMETHODCALLTYPE Hk_Dispatch(ID3D11DeviceContext* c, UINT x, UINT y, UINT z)
+{
+    if (!t_inMod && g_taaCount)
+    {
+        ID3D11ComputeShader* cs = nullptr;
+        c->CSGetShader(&cs, nullptr, nullptr);
+        bool taa = IsTaaShader(cs);
+        SafeRelease(cs);
+        if (taa && RunDlss(c, x, y))
+            return;
+    }
+    ((PFN_Dispatch)g_tmplImm.orig[C_Dispatch])(c, x, y, z);
+}
+
+static const struct
+{
+    int slot;
+    void* hook;
+} kCtxHooks[] = {
+    {C_Map, (void*)Hk_Map},
+    {C_Unmap, (void*)Hk_Unmap},
+    {C_Dispatch, (void*)Hk_Dispatch},
+};
+static const int kTableSlots = 117;
+
+// d3d11 keeps a per-object copy of the context vtable and refreshes slots from a static template in its
+// .rdata on every Flush, so the template is patched (found by matching a fresh context's table).
+static bool FindTemplate(ID3D11DeviceContext* c, CtxTemplate& t)
+{
+    void** live = *(void***)c;
+    uint8_t* base = (uint8_t*)GetModuleHandleW(L"d3d11.dll");
+    if (!base)
+        return false;
+    IMAGE_NT_HEADERS64* nt = (IMAGE_NT_HEADERS64*)(base + ((IMAGE_DOS_HEADER*)base)->e_lfanew);
+    IMAGE_SECTION_HEADER* sh = IMAGE_FIRST_SECTION(nt);
+    void** best = nullptr;
+    int bestScore = 0;
+    for (int s = 0; s < nt->FileHeader.NumberOfSections; s++)
+    {
+        if (sh[s].Characteristics & IMAGE_SCN_MEM_EXECUTE)
+            continue;
+        uint8_t* p = base + sh[s].VirtualAddress;
+        uint8_t* e = p + sh[s].Misc.VirtualSize;
+        for (void** q = (void**)p + C_Dispatch; (uint8_t*)(q - C_Dispatch + kTableSlots) <= e; q++)
+        {
+            if (*q != live[C_Dispatch])
+                continue;
+            void** tb = q - C_Dispatch;
+            int score = 0;
+            for (int i = 0; i < kTableSlots; i++)
+                score += tb[i] == live[i];
+            if (score > bestScore)
+                bestScore = score, best = tb;
+        }
+    }
+    if (!best || bestScore < 100)
+    {
+        Log("ERROR: immediate context template not found (best match %d/%d)", bestScore, kTableSlots);
+        return false;
+    }
+    t.table = best;
+    t.found = true;
+    Log("Immediate context template at d3d11+0x%llX (%d/%d slots match)", (unsigned long long)((uint8_t*)best - base),
+        bestScore, kTableSlots);
+    return true;
+}
+
+static void PatchTemplate(CtxTemplate& t, ID3D11DeviceContext* c)
+{
+    void** live = *(void***)c;
+    for (auto& h : kCtxHooks)
+    {
+        void** slot = &t.table[h.slot];
+        if (*slot == h.hook)
+            continue;
+        if (*slot != live[h.slot])
+        {
+            Log("Template slot %d differs from the live table - not hooked", h.slot);
+            continue;
+        }
+        t.orig[h.slot] = *slot;
+        MemoryBarrier();
+        DWORD old;
+        if (VirtualProtect(slot, sizeof(void*), PAGE_READWRITE, &old))
+        {
+            *slot = h.hook;
+            VirtualProtect(slot, sizeof(void*), old, &old);
+        }
+    }
+}
+
+// Patches a context's own table where it currently holds the template value.
+static void HookContext(ID3D11DeviceContext* ctx)
+{
+    if (!ctx || ctx->GetType() != D3D11_DEVICE_CONTEXT_IMMEDIATE || !g_tmplImm.found)
+        return;
+    void** vt = *(void***)ctx;
+    AcquireSRWLockExclusive(&g_vtLock);
+    for (auto& h : kCtxHooks)
+        if (g_tmplImm.orig[h.slot] && vt[h.slot] == g_tmplImm.orig[h.slot])
+        {
+            DWORD old;
+            if (VirtualProtect(&vt[h.slot], sizeof(void*), PAGE_READWRITE, &old))
+            {
+                vt[h.slot] = h.hook;
+                VirtualProtect(&vt[h.slot], sizeof(void*), old, &old);
+            }
+        }
+    ReleaseSRWLockExclusive(&g_vtLock);
+}
+
+// ================================================================== D3D11 device hooks
+enum
+{
+    D_CreateComputeShader = 18,
+    D_GetImmediateContext = 40,
+};
+typedef HRESULT(STDMETHODCALLTYPE* PFN_CreateShader)(ID3D11Device*, const void*, SIZE_T, ID3D11ClassLinkage*, void**);
+typedef void(STDMETHODCALLTYPE* PFN_GetImmediateContext)(ID3D11Device*, ID3D11DeviceContext**);
+
+static HRESULT STDMETHODCALLTYPE Hk_CreateComputeShader(ID3D11Device* d, const void* code, SIZE_T len,
+                                                        ID3D11ClassLinkage* l, void** out)
+{
+    HRESULT hr = ((PFN_CreateShader)Orig(d, D_CreateComputeShader))(d, code, len, l, out);
+    if (SUCCEEDED(hr) && out && *out && !t_inMod)
+        RegisterComputeShader(code, len, *out);
+    return hr;
+}
+
+static void STDMETHODCALLTYPE Hk_GetImmediateContext(ID3D11Device* d, ID3D11DeviceContext** out)
+{
+    ((PFN_GetImmediateContext)Orig(d, D_GetImmediateContext))(d, out);
+    if (out && *out)
+        HookContext(*out);
+}
+
+static void HookDeviceVtable(ID3D11Device* dev)
+{
+    AcquireSRWLockExclusive(&g_vtLock);
+    VtRec* r = RecCreate(*(void***)dev);
+    if (r)
+    {
+        PatchSlot(r, D_CreateComputeShader, (void*)Hk_CreateComputeShader);
+        PatchSlot(r, D_GetImmediateContext, (void*)Hk_GetImmediateContext);
+    }
+    ReleaseSRWLockExclusive(&g_vtLock);
+}
+
+// ================================================================== D3D11CreateDevice interception
+// Frostbite copies context method pointers at device creation, so the new device and its immediate
+// context are hooked before the game gets them back (export table + stored pointers in the exe).
+static PFN_D3D11_CREATE_DEVICE g_realCreateDevice;
+static PFN_D3D11_CREATE_DEVICE_AND_SWAP_CHAIN g_realCreateDeviceSc;
+static ID3D11Device* g_gameDevice;
+
+static void OnDeviceCreated(const char* fn, HRESULT hr, ID3D11Device** dev, ID3D11DeviceContext** ctx, UINT flags)
+{
+    Log("%s(flags %X) -> %08lX device %p", fn, flags, hr, dev ? *dev : nullptr);
+    if (FAILED(hr) || !dev || !*dev)
+        return;
+    HookDeviceVtable(*dev);
+    ID3D11DeviceContext* imm = nullptr;
+    (*dev)->GetImmediateContext(&imm);
+    HookContext(imm);
+    SafeRelease(imm);
+    if (ctx && *ctx)
+        HookContext(*ctx);
+}
+
+static HRESULT WINAPI Hk_D3D11CreateDevice(IDXGIAdapter* a, D3D_DRIVER_TYPE t, HMODULE sw, UINT flags,
+                                           const D3D_FEATURE_LEVEL* fl, UINT n, UINT sdk, ID3D11Device** dev,
+                                           D3D_FEATURE_LEVEL* got, ID3D11DeviceContext** ctx)
+{
+    HRESULT hr = g_realCreateDevice(a, t, sw, flags, fl, n, sdk, dev, got, ctx);
+    if (!t_inMod)
+        OnDeviceCreated("D3D11CreateDevice", hr, dev, ctx, flags);
+    return hr;
+}
+
+static HRESULT WINAPI Hk_D3D11CreateDeviceAndSwapChain(IDXGIAdapter* a, D3D_DRIVER_TYPE t, HMODULE sw, UINT flags,
+                                                       const D3D_FEATURE_LEVEL* fl, UINT n, UINT sdk,
+                                                       const DXGI_SWAP_CHAIN_DESC* sd, IDXGISwapChain** sc,
+                                                       ID3D11Device** dev, D3D_FEATURE_LEVEL* got,
+                                                       ID3D11DeviceContext** ctx)
+{
+    HRESULT hr = g_realCreateDeviceSc(a, t, sw, flags, fl, n, sdk, sd, sc, dev, got, ctx);
+    if (!t_inMod)
+        OnDeviceCreated("D3D11CreateDeviceAndSwapChain", hr, dev, ctx, flags);
+    return hr;
+}
+
+static uint8_t* StubAbove(uint8_t* base, uint32_t imageSize, void* target)
+{
+    static uint8_t* page;
+    static size_t used;
+    if (!page)
+    {
+        for (uintptr_t a = ((uintptr_t)base + imageSize + 0xFFFF) & ~(uintptr_t)0xFFFF;
+             a < (uintptr_t)base + 0x7FFF0000ull; a += 0x10000)
+        {
+            page = (uint8_t*)VirtualAlloc((void*)a, 0x1000, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE);
+            if (page)
+                break;
+        }
+        if (!page)
+            return nullptr;
+    }
+    if (used + 16 > 0x1000)
+        return nullptr;
+    uint8_t* s = page + used;
+    used += 16;
+    s[0] = 0xFF;
+    s[1] = 0x25;
+    *(int32_t*)(s + 2) = 0;
+    *(void**)(s + 6) = target;
+    FlushInstructionCache(GetCurrentProcess(), s, 16);
+    return s;
+}
+
+static bool PatchExport(HMODULE mod, const char* name, void* hook)
+{
+    uint8_t* base = (uint8_t*)mod;
+    IMAGE_NT_HEADERS64* nt = (IMAGE_NT_HEADERS64*)(base + ((IMAGE_DOS_HEADER*)base)->e_lfanew);
+    IMAGE_DATA_DIRECTORY dd = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT];
+    if (!dd.VirtualAddress)
+        return false;
+    IMAGE_EXPORT_DIRECTORY* ed = (IMAGE_EXPORT_DIRECTORY*)(base + dd.VirtualAddress);
+    uint32_t* names = (uint32_t*)(base + ed->AddressOfNames);
+    uint16_t* ords = (uint16_t*)(base + ed->AddressOfNameOrdinals);
+    uint32_t* funcs = (uint32_t*)(base + ed->AddressOfFunctions);
+    for (DWORD i = 0; i < ed->NumberOfNames; i++)
+    {
+        if (strcmp((const char*)(base + names[i]), name) != 0)
+            continue;
+        uint8_t* stub = StubAbove(base, nt->OptionalHeader.SizeOfImage, hook);
+        if (!stub)
+            return false;
+        uint32_t* slot = &funcs[ords[i]];
+        DWORD old;
+        if (!VirtualProtect(slot, 4, PAGE_READWRITE, &old))
+            return false;
+        *slot = (uint32_t)(stub - base);
+        VirtualProtect(slot, 4, old, &old);
+        return true;
+    }
+    return false;
+}
+
+static int PatchGamePointers(void* const* real, void* const* hook, int count)
+{
+    uint8_t* base = (uint8_t*)GetModuleHandleW(nullptr);
+    IMAGE_NT_HEADERS64* nt = (IMAGE_NT_HEADERS64*)(base + ((IMAGE_DOS_HEADER*)base)->e_lfanew);
+    uint8_t* end = base + nt->OptionalHeader.SizeOfImage;
+    int patched = 0;
+    for (uint8_t* p = base; p < end;)
+    {
+        MEMORY_BASIC_INFORMATION mi;
+        if (!VirtualQuery(p, &mi, sizeof(mi)))
+            break;
+        uint8_t* rEnd = (uint8_t*)mi.BaseAddress + mi.RegionSize;
+        if (rEnd > end)
+            rEnd = end;
+        DWORD pr = mi.Protect & 0xFF;
+        bool readable = mi.State == MEM_COMMIT && !(mi.Protect & PAGE_GUARD) && pr != PAGE_NOACCESS && pr != PAGE_EXECUTE;
+        if (readable)
+            for (void** q = (void**)mi.BaseAddress; (uint8_t*)(q + 1) <= rEnd; q++)
+                for (int i = 0; i < count; i++)
+                    if (*q == real[i])
+                    {
+                        DWORD old;
+                        if (VirtualProtect(q, sizeof(void*), PAGE_READWRITE, &old))
+                        {
+                            *q = hook[i];
+                            VirtualProtect(q, sizeof(void*), old, &old);
+                            patched++;
+                        }
+                    }
+        p = rEnd;
+    }
+    return patched;
+}
+
+static void HookDeviceCreation(HMODULE d3d11)
+{
+    g_realCreateDevice = (PFN_D3D11_CREATE_DEVICE)GetProcAddress(d3d11, "D3D11CreateDevice");
+    g_realCreateDeviceSc = (PFN_D3D11_CREATE_DEVICE_AND_SWAP_CHAIN)GetProcAddress(d3d11, "D3D11CreateDeviceAndSwapChain");
+    if (!g_realCreateDevice || !g_realCreateDeviceSc)
+        return;
+    bool a = PatchExport(d3d11, "D3D11CreateDevice", (void*)Hk_D3D11CreateDevice);
+    bool b = PatchExport(d3d11, "D3D11CreateDeviceAndSwapChain", (void*)Hk_D3D11CreateDeviceAndSwapChain);
+    void* real[2] = {(void*)g_realCreateDevice, (void*)g_realCreateDeviceSc};
+    void* hook[2] = {(void*)Hk_D3D11CreateDevice, (void*)Hk_D3D11CreateDeviceAndSwapChain};
+    int n = PatchGamePointers(real, hook, 2);
+    Log("Device creation hooks: export table %s/%s, %d stored game pointer(s) replaced", a ? "ok" : "FAILED",
+        b ? "ok" : "FAILED", n);
+}
+
+// ================================================================== PNG snapshot (debug)
+static uint32_t Crc32(const uint8_t* p, size_t n, uint32_t c = 0)
+{
+    static uint32_t tab[256];
+    if (!tab[1])
+        for (uint32_t i = 0; i < 256; i++)
+        {
+            uint32_t v = i;
+            for (int k = 0; k < 8; k++)
+                v = (v & 1) ? 0xEDB88320u ^ (v >> 1) : v >> 1;
+            tab[i] = v;
+        }
+    c = ~c;
+    for (size_t i = 0; i < n; i++)
+        c = tab[(c ^ p[i]) & 0xFF] ^ (c >> 8);
+    return ~c;
+}
+
+static void PutBE(std::vector<uint8_t>& v, uint32_t x)
+{
+    v.push_back(x >> 24), v.push_back(x >> 16), v.push_back(x >> 8), v.push_back(x);
+}
+
+static void PngChunk(std::vector<uint8_t>& out, const char* type, const std::vector<uint8_t>& data)
+{
+    PutBE(out, (uint32_t)data.size());
+    std::vector<uint8_t> td(type, type + 4);
+    td.insert(td.end(), data.begin(), data.end());
+    out.insert(out.end(), td.begin(), td.end());
+    PutBE(out, Crc32(td.data(), td.size()));
+}
+
+// RGB8 rows -> PNG with stored (uncompressed) deflate blocks.
+static bool WritePng(const wchar_t* path, const std::vector<uint8_t>& rgb, uint32_t w, uint32_t h)
+{
+    std::vector<uint8_t> raw;
+    raw.reserve((size_t)(w * 3 + 1) * h);
+    for (uint32_t y = 0; y < h; y++)
+    {
+        raw.push_back(0);
+        raw.insert(raw.end(), rgb.begin() + (size_t)y * w * 3, rgb.begin() + (size_t)(y + 1) * w * 3);
+    }
+    std::vector<uint8_t> z = {0x78, 0x01};
+    for (size_t i = 0; i < raw.size(); i += 65535)
+    {
+        size_t n = std::min<size_t>(65535, raw.size() - i);
+        z.push_back(i + n == raw.size() ? 1 : 0);
+        z.push_back(n & 0xFF), z.push_back(n >> 8), z.push_back(~n & 0xFF), z.push_back((~n >> 8) & 0xFF);
+        z.insert(z.end(), raw.begin() + i, raw.begin() + i + n);
+    }
+    uint32_t a = 1, b = 0;
+    for (uint8_t c : raw)
+        a = (a + c) % 65521, b = (b + a) % 65521;
+    PutBE(z, (b << 16) | a);
+    std::vector<uint8_t> png = {0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A}, ihdr;
+    PutBE(ihdr, w), PutBE(ihdr, h);
+    ihdr.insert(ihdr.end(), {8, 2, 0, 0, 0});
+    PngChunk(png, "IHDR", ihdr);
+    PngChunk(png, "IDAT", z);
+    PngChunk(png, "IEND", {});
+    FILE* f = nullptr;
+    if (_wfopen_s(&f, path, L"wb") || !f)
+        return false;
+    fwrite(png.data(), 1, png.size(), f);
+    fclose(f);
+    return true;
+}
+
+static float HalfToFloat(uint16_t h)
+{
+    uint32_t s = (h >> 15) & 1, e = (h >> 10) & 31, m = h & 1023;
+    float v = e == 0 ? ldexpf((float)m, -24) : e == 31 ? 65504.0f : ldexpf((float)(m | 1024), (int)e - 25);
+    return s ? -v : v;
+}
+
+// Saves an RGBA16F texture as PNG, auto-exposed and tone-mapped. Stalls the GPU once.
+static void SaveSnap(ID3D11DeviceContext* c, ID3D11Resource* tex, const char* what)
+{
+    static int n;
+    ID3D11Texture2D* t2 = nullptr;
+    if (FAILED(tex->QueryInterface(__uuidof(ID3D11Texture2D), (void**)&t2)))
+        return;
+    D3D11_TEXTURE2D_DESC d;
+    t2->GetDesc(&d);
+    t2->Release();
+    D3D11_TEXTURE2D_DESC sd = {d.Width, d.Height, 1, 1, DXGI_FORMAT_R16G16B16A16_FLOAT, {1, 0}, D3D11_USAGE_STAGING,
+                               0, D3D11_CPU_ACCESS_READ, 0};
+    ID3D11Device* dev = nullptr;
+    c->GetDevice(&dev);
+    ID3D11Texture2D* st = nullptr;
+    HRESULT hr = dev->CreateTexture2D(&sd, nullptr, &st);
+    dev->Release();
+    if (FAILED(hr))
+    {
+        Log("Snap: staging texture failed %08lX", hr);
+        return;
+    }
+    c->CopyResource(st, tex);
+    D3D11_MAPPED_SUBRESOURCE m;
+    if (FAILED(c->Map(st, 0, D3D11_MAP_READ, 0, &m)))
+    {
+        st->Release();
+        return;
+    }
+    std::vector<float> lum((size_t)d.Width * d.Height * 3);
+    double logSum = 0;
+    for (uint32_t y = 0; y < d.Height; y++)
+    {
+        const uint16_t* row = (const uint16_t*)((const uint8_t*)m.pData + (size_t)y * m.RowPitch);
+        for (uint32_t x = 0; x < d.Width; x++)
+        {
+            float* o = &lum[((size_t)y * d.Width + x) * 3];
+            for (int k = 0; k < 3; k++)
+                o[k] = std::max(0.0f, HalfToFloat(row[x * 4 + k]));
+            logSum += log(1e-4 + 0.2126 * o[0] + 0.7152 * o[1] + 0.0722 * o[2]);
+        }
+    }
+    c->Unmap(st, 0);
+    st->Release();
+    float scale = (float)(0.18 / exp(logSum / ((double)d.Width * d.Height)));
+    std::vector<uint8_t> rgb(lum.size());
+    for (size_t i = 0; i < lum.size(); i++)
+    {
+        float v = lum[i] * scale;
+        v = powf(v / (1.0f + v), 1.0f / 2.2f);
+        rgb[i] = (uint8_t)std::min(255.0f, v * 255.0f + 0.5f);
+    }
+    wchar_t path[MAX_PATH];
+    swprintf_s(path, L"%ssnap_%d_%S.png", g_outDir, ++n, what);
+    bool ok = WritePng(path, rgb, d.Width, d.Height);
+    Log("Snap %d (%s, %ux%u): %s", n, what, d.Width, d.Height, ok ? "saved" : "write failed");
+}
+
+// ================================================================== DLSS
+static volatile LONG g_enabled = 1;
+static volatile LONG g_wantSnap, g_wantReset, g_wantRecreate;
+static bool g_ngxReady, g_ngxFailed;
+static NVSDK_NGX_Parameter* g_ngxCaps;   // capability parameters
+static NVSDK_NGX_Parameter* g_ngxParams; // create/evaluate parameters
+static ID3DDeviceContextState* g_modState;
+static ID3D11ComputeShader* g_csDepth;
+static int g_evalFailures;
+
+struct DlssView
+{
+    uint32_t w, h;
+    NVSDK_NGX_Handle* handle;
+    ID3D11Texture2D *color, *mv, *depth, *out;
+    ID3D11UnorderedAccessView* depthUav;
+    bool reset;
+    uint64_t lastUse;
+};
+static DlssView g_views[4];
+static uint64_t g_frame;
+
+static volatile LONG64 g_nDlss, g_nFallback, g_nStaleJitter;
+static char g_lastFallback[128];
+
+static void Fallback(const char* why)
+{
+    g_nFallback++;
+    static int logged;
+    if (strcmp(g_lastFallback, why) != 0 && logged < 50)
+    {
+        logged++;
+        strncpy_s(g_lastFallback, why, _TRUNCATE);
+        Log("Game TAA used: %s", why);
+    }
+}
+
+static void NVSDK_CONV NgxLog(const char* msg, NVSDK_NGX_Logging_Level, NVSDK_NGX_Feature)
+{
+    size_t n = strlen(msg);
+    while (n && (msg[n - 1] == '\n' || msg[n - 1] == '\r'))
+        n--;
+    Log("NGX: %.*s", (int)n, msg);
+}
+
+static bool InitNgx(ID3D11DeviceContext* c)
+{
+    if (g_ngxReady || g_ngxFailed)
+        return g_ngxReady;
+    g_ngxFailed = true; // until proven otherwise
+    ID3D11Device* dev = nullptr;
+    c->GetDevice(&dev);
+    ID3D11Device1* dev1 = nullptr;
+    dev->QueryInterface(__uuidof(ID3D11Device1), (void**)&dev1);
+    dev->Release();
+    if (!dev1)
+    {
+        Log("ERROR: ID3D11Device1 not available");
+        return false;
+    }
+    D3D_FEATURE_LEVEL fl = dev1->GetFeatureLevel();
+    HRESULT hr = dev1->CreateDeviceContextState(0, &fl, 1, D3D11_SDK_VERSION, __uuidof(ID3D11Device1), nullptr,
+                                                &g_modState);
+    if (FAILED(hr))
+    {
+        Log("ERROR: CreateDeviceContextState failed %08lX", hr);
+        dev1->Release();
+        return false;
+    }
+    hr = dev1->CreateComputeShader(g_csDepthCopy, sizeof(g_csDepthCopy), nullptr, &g_csDepth);
+    if (FAILED(hr))
+    {
+        Log("ERROR: depth copy shader creation failed %08lX", hr);
+        dev1->Release();
+        return false;
+    }
+
+    const wchar_t* paths[] = {g_dllDir};
+    NVSDK_NGX_FeatureCommonInfo info = {};
+    info.PathListInfo.Path = paths;
+    info.PathListInfo.Length = 1;
+    info.LoggingInfo.LoggingCallback = NgxLog;
+    info.LoggingInfo.MinimumLoggingLevel = (NVSDK_NGX_Logging_Level)std::min(std::max(g_cfg.ngxLogging, 0), 2);
+    NVSDK_NGX_Result r = NVSDK_NGX_D3D11_Init_with_ProjectID("8f2c6a1e-3b47-4d59-9e0a-6c1f2b3d4e5a",
+                                                             NVSDK_NGX_ENGINE_TYPE_CUSTOM, MOD_VERSION, g_outDir, dev1,
+                                                             &info);
+    dev1->Release();
+    Log("NGX D3D11 init -> %08X", (unsigned)r);
+    if (NVSDK_NGX_FAILED(r))
+        return false;
+    r = NVSDK_NGX_D3D11_GetCapabilityParameters(&g_ngxCaps);
+    if (NVSDK_NGX_FAILED(r) || !g_ngxCaps)
+    {
+        Log("ERROR: NGX capability parameters failed %08X", (unsigned)r);
+        return false;
+    }
+    int avail = 0, needDriver = 0, initResult = 0;
+    unsigned major = 0, minor = 0;
+    g_ngxCaps->Get(NVSDK_NGX_Parameter_SuperSampling_Available, &avail);
+    g_ngxCaps->Get(NVSDK_NGX_Parameter_SuperSampling_NeedsUpdatedDriver, &needDriver);
+    g_ngxCaps->Get(NVSDK_NGX_Parameter_SuperSampling_MinDriverVersionMajor, &major);
+    g_ngxCaps->Get(NVSDK_NGX_Parameter_SuperSampling_MinDriverVersionMinor, &minor);
+    g_ngxCaps->Get(NVSDK_NGX_Parameter_SuperSampling_FeatureInitResult, &initResult);
+    Log("DLSS available=%d needsDriver=%d (min %u.%u) initResult=%08X", avail, needDriver, major, minor,
+        (unsigned)initResult);
+    if (!avail)
+        return false;
+    r = NVSDK_NGX_D3D11_AllocateParameters(&g_ngxParams);
+    if (NVSDK_NGX_FAILED(r) || !g_ngxParams)
+    {
+        Log("ERROR: NGX parameter allocation failed %08X", (unsigned)r);
+        return false;
+    }
+    g_ngxReady = true;
+    g_ngxFailed = false;
+    return true;
+}
+
+static void ReleaseView(DlssView& v)
+{
+    if (v.handle)
+        NVSDK_NGX_D3D11_ReleaseFeature(v.handle);
+    SafeRelease(v.color), SafeRelease(v.mv), SafeRelease(v.depth), SafeRelease(v.out), SafeRelease(v.depthUav);
+    v = DlssView{};
+}
+
+static DlssView* GetView(ID3D11DeviceContext* c, uint32_t w, uint32_t h)
+{
+    DlssView* slot = nullptr;
+    for (auto& v : g_views)
+        if (v.w == w && v.h == h && v.handle)
+        {
+            v.lastUse = g_frame;
+            return &v;
+        }
+    slot = &g_views[0];
+    for (auto& v : g_views)
+        if (v.lastUse < slot->lastUse || !v.handle)
+        {
+            slot = &v;
+            if (!v.handle)
+                break;
+        }
+    ReleaseView(*slot);
+    ID3D11Device* dev = nullptr;
+    c->GetDevice(&dev);
+    auto tex = [&](DXGI_FORMAT f, UINT bind, ID3D11Texture2D** out) {
+        D3D11_TEXTURE2D_DESC d = {w, h, 1, 1, f, {1, 0}, D3D11_USAGE_DEFAULT, bind, 0, 0};
+        return SUCCEEDED(dev->CreateTexture2D(&d, nullptr, out));
+    };
+    const UINT srv = D3D11_BIND_SHADER_RESOURCE, uav = D3D11_BIND_UNORDERED_ACCESS;
+    bool ok = tex(DXGI_FORMAT_R16G16B16A16_FLOAT, srv, &slot->color) && tex(DXGI_FORMAT_R16G16_FLOAT, srv, &slot->mv) &&
+              tex(DXGI_FORMAT_R32_FLOAT, srv | uav, &slot->depth) &&
+              tex(DXGI_FORMAT_R16G16B16A16_FLOAT, srv | uav, &slot->out) &&
+              SUCCEEDED(dev->CreateUnorderedAccessView(slot->depth, nullptr, &slot->depthUav));
+    dev->Release();
+    if (!ok)
+    {
+        Log("ERROR: DLSS working textures (%ux%u) could not be created", w, h);
+        ReleaseView(*slot);
+        return nullptr;
+    }
+    NVSDK_NGX_Parameter* p = g_ngxParams;
+    if (g_cfg.preset > 0)
+    {
+        p->Set(NVSDK_NGX_Parameter_DLSS_Hint_Render_Preset_DLAA, (unsigned)g_cfg.preset);
+        p->Set(NVSDK_NGX_Parameter_DLSS_Hint_Render_Preset_Quality, (unsigned)g_cfg.preset);
+    }
+    NVSDK_NGX_DLSS_Create_Params cp = {};
+    cp.Feature.InWidth = w;
+    cp.Feature.InHeight = h;
+    cp.Feature.InTargetWidth = w;
+    cp.Feature.InTargetHeight = h;
+    cp.Feature.InPerfQualityValue = NVSDK_NGX_PerfQuality_Value_DLAA;
+    cp.InFeatureCreateFlags = g_cfg.createFlags;
+    NVSDK_NGX_Result r = NGX_D3D11_CREATE_DLSS_EXT(c, &slot->handle, p, &cp);
+    Log("DLSS feature %ux%u (DLAA, preset %d, flags %X) -> %08X", w, h, g_cfg.preset, g_cfg.createFlags, (unsigned)r);
+    if (NVSDK_NGX_FAILED(r) || !slot->handle)
+    {
+        slot->handle = nullptr;
+        ReleaseView(*slot);
+        return nullptr;
+    }
+    slot->w = w, slot->h = h, slot->reset = true, slot->lastUse = g_frame;
+    return slot;
+}
+
+static ID3D11Resource* ViewResource(ID3D11View* v, D3D11_TEXTURE2D_DESC* d)
+{
+    if (!v)
+        return nullptr;
+    ID3D11Resource* r = nullptr;
+    v->GetResource(&r);
+    ID3D11Texture2D* t = nullptr;
+    if (r && SUCCEEDED(r->QueryInterface(__uuidof(ID3D11Texture2D), (void**)&t)))
+    {
+        t->GetDesc(d);
+        t->Release();
+        return r;
+    }
+    SafeRelease(r);
+    return nullptr;
+}
+
+static bool FormatIn(DXGI_FORMAT f, DXGI_FORMAT a, DXGI_FORMAT b) { return f == a || f == b; }
+
+// Runs DLSS in place of the game's TAA dispatch. Returns false to let the game's TAA run.
+static bool RunDlss(ID3D11DeviceContext* c, UINT gx, UINT gy)
+{
+    g_frame++;
+    if (g_wantRecreate)
+    {
+        InterlockedExchange(&g_wantRecreate, 0);
+        for (auto& v : g_views)
+            ReleaseView(v);
+    }
+    bool snap = InterlockedExchange(&g_wantSnap, 0) != 0;
+    if (!g_enabled)
+    {
+        if (snap) // after the game's TAA has run
+        {
+            ID3D11UnorderedAccessView* u = nullptr;
+            c->CSGetUnorderedAccessViews(2, 1, &u);
+            ((PFN_Dispatch)g_tmplImm.orig[C_Dispatch])(c, gx, gy, 1);
+            D3D11_TEXTURE2D_DESC d;
+            ID3D11Resource* r = ViewResource(u, &d);
+            if (r)
+            {
+                InModScope g;
+                SaveSnap(c, r, "taa");
+            }
+            SafeRelease(r), SafeRelease(u);
+            return true;
+        }
+        return false;
+    }
+    if (c->GetType() != D3D11_DEVICE_CONTEXT_IMMEDIATE)
+        return Fallback("deferred context"), false;
+
+    InModScope guard;
+    ID3D11ShaderResourceView* srv[4] = {};
+    ID3D11UnorderedAccessView* uav = nullptr;
+    c->CSGetShaderResources(0, 4, srv);
+    c->CSGetUnorderedAccessViews(2, 1, &uav);
+    D3D11_TEXTURE2D_DESC dd = {}, dm = {}, dc = {}, dout = {};
+    ID3D11Resource* rDepth = ViewResource(srv[0], &dd);
+    ID3D11Resource* rMv = ViewResource(srv[1], &dm);
+    ID3D11Resource* rColor = ViewResource(srv[3], &dc);
+    ID3D11Resource* rOut = ViewResource(uav, &dout);
+    bool ok = false;
+    const char* why = nullptr;
+    uint32_t w = dout.Width, h = dout.Height;
+    if (!rDepth || !rMv || !rColor || !rOut)
+        why = "TAA inputs/outputs not bound as expected";
+    else if (dd.Width != w || dm.Width != w || dc.Width != w || dd.Height != h || dm.Height != h || dc.Height != h)
+        why = "TAA input sizes differ";
+    else if (!FormatIn(dout.Format, DXGI_FORMAT_R16G16B16A16_TYPELESS, DXGI_FORMAT_R16G16B16A16_FLOAT) ||
+             !FormatIn(dc.Format, DXGI_FORMAT_R16G16B16A16_TYPELESS, DXGI_FORMAT_R16G16B16A16_FLOAT) ||
+             !FormatIn(dm.Format, DXGI_FORMAT_R16G16_TYPELESS, DXGI_FORMAT_R16G16_FLOAT) || dc.SampleDesc.Count != 1 ||
+             dc.MipLevels != 1 || dc.ArraySize != 1 || dm.MipLevels != 1 || dout.MipLevels != 1 || dout.ArraySize != 1)
+        why = "unexpected TAA texture formats";
+    else if (gx * 8 < w || gy * 8 < h)
+        why = "TAA dispatch covers less than the texture (dynamic resolution?)";
+    const JitSlot* js = why ? nullptr : FindJitter(w, h);
+    if (!why && !js)
+        why = "no camera jitter found for this render size";
+    // NGX may change pipeline state, so everything from here runs on the mod's own context state.
+    ID3D11DeviceContext1* c1 = nullptr;
+    ID3DDeviceContextState* gameState = nullptr;
+    if (!why && FAILED(c->QueryInterface(__uuidof(ID3D11DeviceContext1), (void**)&c1)))
+        why = "ID3D11DeviceContext1 not available";
+    if (!why && !InitNgx(c))
+        why = "NGX/DLSS not available (see log)";
+    if (!why)
+        c1->SwapDeviceContextState(g_modState, &gameState);
+    DlssView* v = why ? nullptr : GetView(c, w, h);
+    if (!why && !v)
+        why = "DLSS feature creation failed";
+    if (!why)
+    {
+        static uint64_t lastSerial;
+        if (js->serial == lastSerial)
+            g_nStaleJitter++;
+        lastSerial = js->serial;
+
+        c->CopyResource(v->color, rColor);
+        c->CopyResource(v->mv, rMv);
+        c->CSSetShader(g_csDepth, nullptr, 0);
+        c->CSSetShaderResources(0, 1, &srv[0]);
+        c->CSSetUnorderedAccessViews(0, 1, &v->depthUav, nullptr);
+        ((PFN_Dispatch)g_tmplImm.orig[C_Dispatch])(c, (w + 7) / 8, (h + 7) / 8, 1);
+        ID3D11ShaderResourceView* nullSrv = nullptr;
+        ID3D11UnorderedAccessView* nullUav = nullptr;
+        c->CSSetShaderResources(0, 1, &nullSrv);
+        c->CSSetUnorderedAccessViews(0, 1, &nullUav, nullptr);
+        c->CSSetShader(nullptr, nullptr, 0);
+
+        if (InterlockedExchange(&g_wantReset, 0))
+            v->reset = true;
+        NVSDK_NGX_D3D11_DLSS_Eval_Params ep = {};
+        ep.Feature.pInColor = v->color;
+        ep.Feature.pInOutput = v->out;
+        ep.pInDepth = v->depth;
+        ep.pInMotionVectors = v->mv;
+        ep.InJitterOffsetX = g_cfg.jitterScaleX * js->row6z * (float)w * 0.5f;
+        ep.InJitterOffsetY = g_cfg.jitterScaleY * js->row7z * (float)h * 0.5f;
+        ep.InRenderSubrectDimensions = {w, h};
+        ep.InReset = v->reset ? 1 : 0;
+        ep.InMVScaleX = g_cfg.mvScaleX * (float)w;
+        ep.InMVScaleY = g_cfg.mvScaleY * (float)h;
+        NVSDK_NGX_Result r = NGX_D3D11_EVALUATE_DLSS_EXT(c, v->handle, g_ngxParams, &ep);
+        if (NVSDK_NGX_SUCCEED(r))
+        {
+            c->CopyResource(rOut, v->out);
+            v->reset = false;
+            g_evalFailures = 0;
+            ok = true;
+            g_nDlss++;
+            if (g_nDlss == 1)
+                Log("First DLSS frame %ux%u, jitter %.3f, %.3f px", w, h, ep.InJitterOffsetX, ep.InJitterOffsetY);
+        }
+        else
+        {
+            Log("DLSS evaluate failed %08X", (unsigned)r);
+            if (++g_evalFailures >= 3)
+            {
+                Log("DLSS turned off after repeated failures");
+                InterlockedExchange(&g_enabled, 0);
+            }
+        }
+        if (ok)
+            g_lastFallback[0] = 0;
+        else
+            why = "DLSS evaluate failed";
+    }
+    if (gameState)
+    {
+        c1->SwapDeviceContextState(gameState, nullptr);
+        gameState->Release();
+    }
+    SafeRelease(c1);
+    if (ok && snap)
+        SaveSnap(c, rOut, "dlss");
+    else if (snap)
+        InterlockedExchange(&g_wantSnap, 1); // try again next frame
+    for (auto& s : srv)
+        SafeRelease(s);
+    SafeRelease(uav), SafeRelease(rDepth), SafeRelease(rMv), SafeRelease(rColor), SafeRelease(rOut);
+    if (!ok)
+        Fallback(why);
+    return ok;
+}
+
+// ================================================================== bootstrap
+static bool InstallHooks()
+{
+    HMODULE d3d11 = LoadLibraryW(L"d3d11.dll");
+    auto create = d3d11 ? (PFN_D3D11_CREATE_DEVICE)GetProcAddress(d3d11, "D3D11CreateDevice") : nullptr;
+    if (!create)
+    {
+        Log("ERROR: d3d11.dll / D3D11CreateDevice not available");
+        return false;
+    }
+    HookDeviceCreation(d3d11); // first, before the game creates its device; `create` stays the real one
+    D3D_FEATURE_LEVEL fls[] = {D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0};
+    ID3D11Device* dev = nullptr;
+    ID3D11DeviceContext* ctx = nullptr;
+    HRESULT hr;
+    {
+        InModScope g;
+        hr = create(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, 0, fls, 2, D3D11_SDK_VERSION, &dev, nullptr, &ctx);
+    }
+    if (FAILED(hr) || !dev)
+    {
+        Log("ERROR: temporary D3D11 device creation failed %08lX", hr);
+        return false;
+    }
+    if (FindTemplate(ctx, g_tmplImm))
+        PatchTemplate(g_tmplImm, ctx);
+    HookDeviceVtable(dev);
+    Log("Hooks installed");
+    SafeRelease(ctx);
+    dev->Release();
+    return g_tmplImm.found;
+}
+
+static void LogStatus()
+{
+    static LONG64 ld, lf;
+    LONG64 d = g_nDlss, f = g_nFallback;
+    const JitSlot* newest = nullptr;
+    for (auto& s : g_jit)
+        if (s.serial && (!newest || s.serial > newest->serial))
+            newest = &s;
+    Log("Status: DLSS %s, %lld DLSS frames (+%lld), %lld game-TAA frames (+%lld), %lld stale jitter, "
+        "%lld KB constants mirrored; newest view %ux%u jitter z %.6f %.6f",
+        g_enabled ? "on" : "off", d, d - ld, f, f - lf, (LONG64)g_nStaleJitter, (LONG64)(g_flushedBytes / 1024),
+        newest ? newest->w : 0, newest ? newest->h : 0, newest ? newest->row6z : 0, newest ? newest->row7z : 0);
+    ld = d, lf = f;
+}
+
+static void SetEnabled(bool on)
+{
+    InterlockedExchange(&g_enabled, on ? 1 : 0);
+    if (on)
+        InterlockedExchange(&g_wantReset, 1);
+    Log("DLSS %s", on ? "on" : "off (game TAA)");
+    Beep(on ? 880 : 440, 80);
+}
+
+static void RunCommand(const char* line)
+{
+    Log("Command: %s", line);
+    if (!_stricmp(line, "on"))
+        SetEnabled(true);
+    else if (!_stricmp(line, "off"))
+        SetEnabled(false);
+    else if (!_stricmp(line, "toggle"))
+        SetEnabled(!g_enabled);
+    else if (!_stricmp(line, "snap"))
+        InterlockedExchange(&g_wantSnap, 1);
+    else if (!_stricmp(line, "reset"))
+        InterlockedExchange(&g_wantReset, 1);
+    else if (!_stricmp(line, "status"))
+        LogStatus();
+    else if (!_stricmp(line, "reload"))
+    {
+        // Jitter/MV scales apply at once; preset and flags need a new feature.
+        int preset = g_cfg.preset, flags = g_cfg.createFlags;
+        LoadConfig(false);
+        if (preset != g_cfg.preset || flags != g_cfg.createFlags)
+            InterlockedExchange(&g_wantRecreate, 1);
+        Log("Config reloaded: preset %d flags %X MV scale %.3f %.3f jitter scale %.3f %.3f", g_cfg.preset,
+            g_cfg.createFlags, g_cfg.mvScaleX, g_cfg.mvScaleY, g_cfg.jitterScaleX, g_cfg.jitterScaleY);
+    }
+    else
+        Log("Unknown command (on, off, toggle, snap, reset, status, reload)");
+}
+
+static void PollCommandFile()
+{
+    wchar_t cp[MAX_PATH];
+    swprintf_s(cp, L"%scommand.txt", g_outDir);
+    if (GetFileAttributesW(cp) == INVALID_FILE_ATTRIBUTES)
+        return;
+    FILE* f = nullptr;
+    if (_wfopen_s(&f, cp, L"rb") || !f)
+        return;
+    char buf[1024] = {};
+    fread(buf, 1, sizeof(buf) - 1, f);
+    fclose(f);
+    DeleteFileW(cp);
+    char* ctx = nullptr;
+    for (char* line = strtok_s(buf, "\r\n", &ctx); line; line = strtok_s(nullptr, "\r\n", &ctx))
+    {
+        while (*line == ' ')
+            line++;
+        if (*line)
+            RunCommand(line);
+    }
+}
+
+static DWORD WINAPI BootThread(LPVOID)
+{
+    if (!InstallHooks())
+        return 0;
+    bool keyWasDown = false;
+    double lastStats = NowSec(), lastCmd = 0;
+    for (;;)
+    {
+        Sleep(25);
+        double t = NowSec();
+        bool down = g_cfg.toggleKey && (GetAsyncKeyState(g_cfg.toggleKey) & 0x8000) != 0;
+        if (down && !keyWasDown)
+            SetEnabled(!g_enabled);
+        keyWasDown = down;
+        if (t - lastCmd >= 0.25)
+        {
+            lastCmd = t;
+            PollCommandFile();
+        }
+        if (g_cfg.statsEverySec > 0 && t - lastStats >= g_cfg.statsEverySec)
+        {
+            lastStats = t;
+            LogStatus();
+        }
+    }
+}
+
+extern "C" BOOL WINAPI DllMain(HINSTANCE hinst, DWORD reason, LPVOID)
+{
+    if (reason != DLL_PROCESS_ATTACH)
+        return TRUE;
+    g_self = hinst;
+    DisableThreadLibraryCalls(hinst);
+    InitThunks();
+
+    wchar_t exe[MAX_PATH];
+    GetModuleFileNameW(nullptr, exe, MAX_PATH);
+    const wchar_t* exeName = wcsrchr(exe, L'\\');
+    exeName = exeName ? exeName + 1 : exe;
+    if (_wcsnicmp(exeName, L"NeedForSpeedHeat", 16) != 0)
+        return TRUE; // only the game (launchers and tools load the proxy too)
+
+    wchar_t name[64];
+    swprintf_s(name, L"Local\\NFSHeatDLSS_%lu", GetCurrentProcessId());
+    HANDLE mtx = CreateMutexW(nullptr, FALSE, name);
+    if (mtx && GetLastError() == ERROR_ALREADY_EXISTS)
+        return TRUE; // loaded twice (as both proxy names): the first copy does the work
+
+    LARGE_INTEGER li;
+    QueryPerformanceFrequency(&li);
+    g_qpcFreq = li.QuadPart;
+    QueryPerformanceCounter(&li);
+    g_qpcStart = li.QuadPart;
+    InitializeCriticalSection(&g_logCs);
+
+    GetModuleFileNameW(hinst, g_dllDir, MAX_PATH);
+    wchar_t* slash = wcsrchr(g_dllDir, L'\\');
+    if (slash)
+        slash[1] = 0;
+    swprintf_s(g_iniPath, L"%sNFSHeatDLSS.ini", g_dllDir);
+    swprintf_s(g_outDir, L"%sNFSHeatDLSS\\", g_dllDir);
+    CreateDirectoryW(g_outDir, nullptr);
+    LoadConfig(true);
+    g_enabled = g_cfg.enabled ? 1 : 0;
+
+    wchar_t logPath[MAX_PATH];
+    swprintf_s(logPath, L"%sNFSHeatDLSS.log", g_outDir);
+    g_log = _wfsopen(logPath, L"w", _SH_DENYNO); // readable while the game runs
+    Log("NFSHeatDLSS %s loaded into %S, DLSS %s at start, toggle key 0x%X", MOD_VERSION, exeName,
+        g_enabled ? "on" : "off", g_cfg.toggleKey);
+
+    HANDLE th = CreateThread(nullptr, 0, BootThread, nullptr, 0, nullptr);
+    if (th)
+        CloseHandle(th);
+    return TRUE;
+}
