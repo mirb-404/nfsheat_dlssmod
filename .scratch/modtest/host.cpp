@@ -44,7 +44,7 @@ int main(){
   const float jit[8][2]={{-0.29f,0.21f},{0.21f,-0.46f},{-0.04f,-0.02f},{0.46f,0.32f},{-0.45f,-0.35f},{0.05f,-0.3f},{-0.2f,0.03f},{0.3f,0.37f}};
   int frames=0; DWORD t0=GetTickCount(); bool snapSent=false; UINT off=0;
   while(GetTickCount()-t0<9000){
-    float cc[4]={0.2f+0.1f*(frames&1),0.5f,1.5f,1}; c->ClearRenderTargetView(rCol,cc);
+    float nanv=getenv("INJECT_NAN")?NAN:0.2f; float cc[4]={nanv,0.5f,getenv("INJECT_NAN")?INFINITY:1.5f,1}; c->ClearRenderTargetView(rCol,cc);
     float vv[4]={0.001f,0,0,0}; c->ClearRenderTargetView(rVel,vv);
     c->ClearDepthStencilView(dsv,D3D11_CLEAR_DEPTH,0.25f,0);
     D3D11_MAPPED_SUBRESOURCE m; c->Map(ring,0,off?D3D11_MAP_WRITE_NO_OVERWRITE:D3D11_MAP_WRITE_DISCARD,0,&m);

@@ -30,9 +30,9 @@
 #include "nvsdk_ngx.h"
 #include "nvsdk_ngx_helpers.h"
 
-#include "depth_copy_cs.h" // g_csDepthCopy (fxc output of depth_copy.hlsl)
+#include "prep_inputs_cs.h" // g_csPrepInputs (fxc output of prep_inputs.hlsl)
 
-#define MOD_VERSION "0.1.0"
+#define MOD_VERSION "0.1.1"
 
 // ================================================================== proxy exports
 extern "C" void* g_thunkTargets[32];
@@ -940,7 +940,7 @@ static bool g_ngxReady, g_ngxFailed;
 static NVSDK_NGX_Parameter* g_ngxCaps;   // capability parameters
 static NVSDK_NGX_Parameter* g_ngxParams; // create/evaluate parameters
 static ID3DDeviceContextState* g_modState;
-static ID3D11ComputeShader* g_csDepth;
+static ID3D11ComputeShader* g_csPrep;
 static int g_evalFailures;
 
 struct DlssView
@@ -948,7 +948,7 @@ struct DlssView
     uint32_t w, h;
     NVSDK_NGX_Handle* handle;
     ID3D11Texture2D *color, *mv, *depth, *out;
-    ID3D11UnorderedAccessView* depthUav;
+    ID3D11UnorderedAccessView* uav[3]; // depth, mv, color
     bool reset;
     uint64_t lastUse;
 };
@@ -1002,10 +1002,10 @@ static bool InitNgx(ID3D11DeviceContext* c)
         dev1->Release();
         return false;
     }
-    hr = dev1->CreateComputeShader(g_csDepthCopy, sizeof(g_csDepthCopy), nullptr, &g_csDepth);
+    hr = dev1->CreateComputeShader(g_csPrepInputs, sizeof(g_csPrepInputs), nullptr, &g_csPrep);
     if (FAILED(hr))
     {
-        Log("ERROR: depth copy shader creation failed %08lX", hr);
+        Log("ERROR: input preparation shader creation failed %08lX", hr);
         dev1->Release();
         return false;
     }
@@ -1055,7 +1055,9 @@ static void ReleaseView(DlssView& v)
 {
     if (v.handle)
         NVSDK_NGX_D3D11_ReleaseFeature(v.handle);
-    SafeRelease(v.color), SafeRelease(v.mv), SafeRelease(v.depth), SafeRelease(v.out), SafeRelease(v.depthUav);
+    SafeRelease(v.color), SafeRelease(v.mv), SafeRelease(v.depth), SafeRelease(v.out);
+    for (auto& u : v.uav)
+        SafeRelease(u);
     v = DlssView{};
 }
 
@@ -1084,10 +1086,12 @@ static DlssView* GetView(ID3D11DeviceContext* c, uint32_t w, uint32_t h)
         return SUCCEEDED(dev->CreateTexture2D(&d, nullptr, out));
     };
     const UINT srv = D3D11_BIND_SHADER_RESOURCE, uav = D3D11_BIND_UNORDERED_ACCESS;
-    bool ok = tex(DXGI_FORMAT_R16G16B16A16_FLOAT, srv, &slot->color) && tex(DXGI_FORMAT_R16G16_FLOAT, srv, &slot->mv) &&
-              tex(DXGI_FORMAT_R32_FLOAT, srv | uav, &slot->depth) &&
+    bool ok = tex(DXGI_FORMAT_R16G16B16A16_FLOAT, srv | uav, &slot->color) &&
+              tex(DXGI_FORMAT_R16G16_FLOAT, srv | uav, &slot->mv) && tex(DXGI_FORMAT_R32_FLOAT, srv | uav, &slot->depth) &&
               tex(DXGI_FORMAT_R16G16B16A16_FLOAT, srv | uav, &slot->out) &&
-              SUCCEEDED(dev->CreateUnorderedAccessView(slot->depth, nullptr, &slot->depthUav));
+              SUCCEEDED(dev->CreateUnorderedAccessView(slot->depth, nullptr, &slot->uav[0])) &&
+              SUCCEEDED(dev->CreateUnorderedAccessView(slot->mv, nullptr, &slot->uav[1])) &&
+              SUCCEEDED(dev->CreateUnorderedAccessView(slot->color, nullptr, &slot->uav[2]));
     dev->Release();
     if (!ok)
     {
@@ -1218,16 +1222,15 @@ static bool RunDlss(ID3D11DeviceContext* c, UINT gx, UINT gy)
             g_nStaleJitter++;
         lastSerial = js->serial;
 
-        c->CopyResource(v->color, rColor);
-        c->CopyResource(v->mv, rMv);
-        c->CSSetShader(g_csDepth, nullptr, 0);
-        c->CSSetShaderResources(0, 1, &srv[0]);
-        c->CSSetUnorderedAccessViews(0, 1, &v->depthUav, nullptr);
+        ID3D11ShaderResourceView* in[3] = {srv[0], srv[1], srv[3]}; // depth, velocity, colour
+        c->CSSetShader(g_csPrep, nullptr, 0);
+        c->CSSetShaderResources(0, 3, in);
+        c->CSSetUnorderedAccessViews(0, 3, v->uav, nullptr);
         ((PFN_Dispatch)g_tmplImm.orig[C_Dispatch])(c, (w + 7) / 8, (h + 7) / 8, 1);
-        ID3D11ShaderResourceView* nullSrv = nullptr;
-        ID3D11UnorderedAccessView* nullUav = nullptr;
-        c->CSSetShaderResources(0, 1, &nullSrv);
-        c->CSSetUnorderedAccessViews(0, 1, &nullUav, nullptr);
+        ID3D11ShaderResourceView* nullSrv[3] = {};
+        ID3D11UnorderedAccessView* nullUav[3] = {};
+        c->CSSetShaderResources(0, 3, nullSrv);
+        c->CSSetUnorderedAccessViews(0, 3, nullUav, nullptr);
         c->CSSetShader(nullptr, nullptr, 0);
 
         if (InterlockedExchange(&g_wantReset, 0))
