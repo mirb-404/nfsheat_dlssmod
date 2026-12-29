@@ -31,7 +31,7 @@ where the TAA output went (DLAA) or upscales the low-resolution image to your sc
 - **NVIDIA's DLSS runtime, `nvngx_dlss.dll` (310.x or newer), in the game folder.** NFS Heat has no
   DLSS support of its own, so it ships no DLSS DLL. Get it from NVIDIA's official
   [DLSS SDK](https://github.com/NVIDIA/DLSS) (`lib/Windows_x86_64/rel/nvngx_dlss.dll`).
-- The nvngx_dlss.dll is usually located in the bin folder of the extracted zip file
+- The `nvngx_dlss.dll` is usually located in the `bin` folder of the extracted zip file in [DLSS SDK](https://github.com/NVIDIA/DLSS)
 - Need for Speed Heat on **DirectX 11** (the default; DX12 is not supported).
 - In the game's graphics settings, **Anti-Aliasing = TAA**. The mod replaces the TAA pass, so it does
   nothing when TAA is off.
