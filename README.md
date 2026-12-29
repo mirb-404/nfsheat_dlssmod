@@ -112,7 +112,7 @@ Need for Speed Heat uses Frostbite on D3D11, with everything on the immediate co
    the exe and checked against the real render size each session.
 6. **Menu.** Drawn by a compute shader straight into the game's final image.
 
-Details: [`mod/README.md`](mod/README.md), [`RECON.md`](RECON.md) and the header of
+Details: [`mod/README.md`](mod/README.md) and the header of
 [`mod/src/dlssmod.cpp`](mod/src/dlssmod.cpp).
 
 ## Build

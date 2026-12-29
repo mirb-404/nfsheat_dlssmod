@@ -1,6 +1,6 @@
 // NFS Heat DLSS mod: replaces the game's TAA pass with NVIDIA DLSS (DLAA: same input and output size).
 //
-// How it works (findings in RECON.md):
+// How it works:
 //  - Frostbite runs TAA as one compute dispatch (CS c01f6c280db39ee1) on the immediate context:
 //      t0 depth (R32G8X24, reversed Z), t1 velocity (R16G16 float, full motion in NDC units),
 //      t3 current HDR colour (RGBA16F), u2 TAA output (RGBA16F). Only TAA itself reads its other outputs.

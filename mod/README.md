@@ -60,4 +60,4 @@ By mirb-404. Sources used are listed under "Credits and references" in the main 
 
 ## How it works
 
-See the header of `src\dlssmod.cpp` and `RECON.md` (TAA pass inputs, jitter location).
+See the header of `src\dlssmod.cpp` (TAA pass inputs, jitter location).
