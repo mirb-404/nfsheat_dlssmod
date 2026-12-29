@@ -37,7 +37,7 @@
 #include "overlay_cs.h"     // g_csOverlay (fxc output of overlay.hlsl)
 #include "font.h"           // kFontAtlas (from GRB-DLSS)
 
-#define MOD_VERSION "0.4.2"
+#define MOD_VERSION "0.4.4"
 
 // ================================================================== proxy exports
 extern "C" void* g_thunkTargets[32];
@@ -315,36 +315,47 @@ static void RegisterComputeShader(const void* code, SIZE_T len, void* obj)
 
 // The game's final pass (render-res post-processed image -> output res, tone curve, UI blend): HDR and SDR.
 static const uint64_t kFinalHashes[] = {0x16466b8cac726454ull, 0xd8c9a9a456c7b3f5ull};
-static void* g_finalCS[16];
-static bool g_finalIsHdrCS[16];
+// The game has ~96 final-pass variants (per resolution scale, HDR, colour-blind mode, ...). Only the two
+// above are understood well enough to replace when upscaling; every variant is recognised by its
+// colour-blind LMS constant (17.882401f) so the menu can be drawn after any of them.
+static void* g_finalCS[256];
+static int g_finalKindCS[256];
 static volatile LONG g_finalCount;
 
 static void RegisterFinalShader(const void* code, SIZE_T len, void* obj)
 {
     uint64_t h = Fnv(code, len);
-    for (uint64_t k : kFinalHashes)
-        if (k == h)
-        {
-            AcquireSRWLockExclusive(&g_taaLock);
-            if (g_finalCount < 16)
-            {
-                g_finalCS[g_finalCount] = obj;
-                g_finalIsHdrCS[g_finalCount] = h == kFinalHashes[0];
-                MemoryBarrier();
-                g_finalCount = g_finalCount + 1;
-            }
-            ReleaseSRWLockExclusive(&g_taaLock);
-            Log("Final-pass compute shader %016llx created: %p", (unsigned long long)h, obj);
-        }
+    int kind = h == kFinalHashes[0] ? 2 : h == kFinalHashes[1] ? 1 : 0;
+    if (!kind)
+    {
+        static const uint8_t kLms[4] = {0x28, 0x0f, 0x8f, 0x41};
+        const uint8_t* b = (const uint8_t*)code;
+        for (SIZE_T i = 0; i + 4 <= len && !kind; i += 4)
+            if (!memcmp(b + i, kLms, 4))
+                kind = 3;
+    }
+    if (!kind)
+        return;
+    AcquireSRWLockExclusive(&g_taaLock);
+    if (g_finalCount < 256)
+    {
+        g_finalCS[g_finalCount] = obj;
+        g_finalKindCS[g_finalCount] = kind;
+        MemoryBarrier();
+        g_finalCount = g_finalCount + 1;
+    }
+    ReleaseSRWLockExclusive(&g_taaLock);
+    if (kind != 3)
+        Log("Final-pass compute shader %016llx created: %p", (unsigned long long)h, obj);
 }
 
-// 0: not the final pass, 1: SDR variant, 2: HDR variant
+// 0: not the final pass, 1: SDR variant, 2: HDR variant, 3: another variant (overlay only, no upscaling)
 static int FinalShaderKind(void* cs)
 {
     LONG n = g_finalCount;
     for (LONG i = 0; cs && i < n; i++)
         if (g_finalCS[i] == cs)
-            return g_finalIsHdrCS[i] ? 2 : 1;
+            return g_finalKindCS[i];
     return 0;
 }
 
@@ -564,6 +575,7 @@ static volatile LONG64 g_nFinal;
 // What the game's final pass looked like most recently (render thread only).
 static uint32_t g_finalInW, g_finalInH, g_finalOutW, g_finalOutH;
 static bool g_finalIsHdr;
+static bool g_finalKnown; // the final pass is a variant the mod can replace (upscaling possible)
 static uint64_t g_finalSeenFrame;
 static uint64_t g_frame;
 // Set by the TAA pass when DLSS will upscale in this frame's final pass.
@@ -600,8 +612,16 @@ static void NoteFinalPass(ID3D11DeviceContext* c, int kind)
     };
     size(s, g_finalInW, g_finalInH);
     size(u, g_finalOutW, g_finalOutH);
-    SafeRelease(s), SafeRelease(u);
+    g_finalKnown = kind != 3;
     g_finalIsHdr = kind == 2;
+    if (kind == 3 && u)
+    {
+        D3D11_UNORDERED_ACCESS_VIEW_DESC ud;
+        u->GetDesc(&ud);
+        g_finalIsHdr = ud.Format == DXGI_FORMAT_R16G16B16A16_FLOAT || ud.Format == DXGI_FORMAT_R32G32B32A32_FLOAT ||
+                       ud.Format == DXGI_FORMAT_R11G11B10_FLOAT;
+    }
+    SafeRelease(s), SafeRelease(u);
     g_finalSeenFrame = g_frame;
 }
 
@@ -689,6 +709,91 @@ static void GpuMark(ID3D11DeviceContext* c, int stage, bool end, bool mod)
     }
 }
 
+static ID3D11Resource* ViewResource(ID3D11View* v, D3D11_TEXTURE2D_DESC* d);
+static volatile uint32_t g_taaW; // width of the newest TAA pass
+
+// ------------------------------------------------------------------ FPS per mode
+// One TAA pass per frame: the time between them is the frame time. Kept per mode and render size, so the
+// log compares the game's own TAA (DLSS off) with DLAA and DLSS upscaling. Gaps over 250 ms (loading,
+// pause, alt-tab) and the first second after a mode or size change are left out.
+struct FpsBucket
+{
+    int mode; // 0 game TAA, 1 DLAA, 2 DLSS upscaling
+    uint32_t w, h, ow, oh;
+    double sec;
+    int64_t frames;
+    uint32_t hist[500]; // frame time in 0.5 ms bins
+};
+static FpsBucket g_fps[16];
+static int g_fpsCount;
+static volatile float g_fpsNow; // smoothed, for the menu
+static SRWLOCK g_fpsLock = SRWLOCK_INIT;
+
+static void NoteFrame(int mode, uint32_t w, uint32_t h)
+{
+    static double last, settleUntil;
+    static int lastMode = -1;
+    static uint32_t lastW, lastH;
+    double t = NowSec(), dt = t - last;
+    last = t;
+    if (mode != lastMode || w != lastW || h != lastH)
+    {
+        lastMode = mode, lastW = w, lastH = h, settleUntil = t + 1.0;
+        return;
+    }
+    if (dt <= 0 || dt > 0.25)
+    {
+        settleUntil = t + 1.0;
+        return;
+    }
+    g_fpsNow = g_fpsNow > 0 ? g_fpsNow * 0.95f + 0.05f / (float)dt : 1.0f / (float)dt;
+    if (t < settleUntil)
+        return;
+    uint32_t ow = mode == 2 ? g_finalOutW : w, oh = mode == 2 ? g_finalOutH : h;
+    AcquireSRWLockExclusive(&g_fpsLock);
+    FpsBucket* b = nullptr;
+    for (int i = 0; i < g_fpsCount; i++)
+        if (g_fps[i].mode == mode && g_fps[i].w == w && g_fps[i].h == h && g_fps[i].ow == ow && g_fps[i].oh == oh)
+            b = &g_fps[i];
+    if (!b && g_fpsCount < 16)
+    {
+        b = &g_fps[g_fpsCount++];
+        *b = {};
+        b->mode = mode, b->w = w, b->h = h, b->ow = ow, b->oh = oh;
+    }
+    if (b)
+        b->sec += dt, b->frames++, b->hist[std::min(499, (int)(dt * 2000.0))]++;
+    ReleaseSRWLockExclusive(&g_fpsLock);
+}
+
+static void LogFps()
+{
+    static const char* kModeName[] = {"Game TAA (DLSS off)", "DLAA", "DLSS"};
+    AcquireSRWLockShared(&g_fpsLock);
+    for (int i = 0; i < g_fpsCount; i++)
+    {
+        const FpsBucket& b = g_fps[i];
+        if (b.frames < 30)
+            continue;
+        // 1% low: the average FPS of the slowest 1% of frames
+        int64_t want = std::max<int64_t>(1, b.frames / 100), n = 0;
+        double slowSec = 0;
+        for (int k = 499; k >= 0 && n < want; k--)
+        {
+            int64_t take = std::min<int64_t>(b.hist[k], want - n);
+            slowSec += take * (k + 0.5) / 2000.0, n += take;
+        }
+        char res[64];
+        if (b.mode == 2)
+            sprintf_s(res, "%ux%u -> %ux%u (%d%%)", b.w, b.h, b.ow, b.oh, (int)(100.0 * b.w / b.ow + 0.5));
+        else
+            sprintf_s(res, "%ux%u", b.w, b.h);
+        Log("FPS %-19s %-28s %6.1f avg, %6.1f 1%% low, %5.2f ms avg frame (%lld frames, %.0f s)", kModeName[b.mode],
+            res, b.frames / b.sec, n / slowSec, 1000.0 * b.sec / b.frames, (long long)b.frames, b.sec);
+    }
+    ReleaseSRWLockShared(&g_fpsLock);
+}
+
 static void STDMETHODCALLTYPE Hk_Dispatch(ID3D11DeviceContext* c, UINT x, UINT y, UINT z)
 {
     if (!t_inMod && (g_taaCount || g_finalCount))
@@ -711,6 +816,16 @@ static void STDMETHODCALLTYPE Hk_Dispatch(ID3D11DeviceContext* c, UINT x, UINT y
             else
                 ((PFN_Dispatch)g_tmplImm.orig[C_Dispatch])(c, x, y, z);
             if (imm)
+            {
+                ID3D11UnorderedAccessView* u = nullptr;
+                c->CSGetUnorderedAccessViews(2, 1, &u);
+                D3D11_TEXTURE2D_DESC d = {};
+                ID3D11Resource* r = ViewResource(u, &d);
+                SafeRelease(r), SafeRelease(u);
+                g_taaW = d.Width;
+                NoteFrame(!mod ? 0 : g_upf.pending ? 2 : 1, d.Width, d.Height);
+            }
+            if (imm)
                 GpuMark(c, 0, true, mod);
             return;
         }
@@ -722,7 +837,7 @@ static void STDMETHODCALLTYPE Hk_Dispatch(ID3D11DeviceContext* c, UINT x, UINT y
             g_upf.pending = false;
             GpuMark(c, 1, false, false);
             double t0 = NowSec();
-            if (up && RunFinal(c))
+            if (up && finKind != 3 && RunFinal(c))
             {
                 g_cpuModMs += (NowSec() - t0) * 1000.0;
                 GpuMark(c, 1, true, true);
@@ -2033,7 +2148,7 @@ static bool RunDlss(ID3D11DeviceContext* c, UINT gx, UINT gy)
     if (!why)
         c1->SwapDeviceContextState(g_modState, &gameState);
     // Upscale when the game's final pass stretches this image to a larger output (seen in the last frames).
-    bool up = !why && g_cfg.upscale && g_finalInW == w && g_finalInH == h &&
+    bool up = !why && g_cfg.upscale && g_finalKnown && g_finalInW == w && g_finalInH == h &&
               (g_finalOutW > w || g_finalOutH > h) && g_frame - g_finalSeenFrame < 8;
     uint32_t ow = up ? g_finalOutW : w, oh = up ? g_finalOutH : h;
     g_mipBiasNow = up && g_cfg.mipBias ? log2f((float)w / (float)ow) + g_cfg.mipBiasOffset : 0.0f;
@@ -2230,6 +2345,7 @@ static void LogStatus()
         g_gpuDisjoint);
     g_gpuNotReady = g_gpuDisjoint = 0;
     memset(g_gpuMs, 0, sizeof(g_gpuMs)), memset(g_gpuN, 0, sizeof(g_gpuN));
+    LogFps();
     g_cpuModMs = 0, g_cpuModN = 0;
 }
 
@@ -2323,7 +2439,7 @@ static void RebuildGrid()
     {
         GridPut(g, 0, 0, "NFS Heat DLSS " MOD_VERSION, cCyan);
         uint32_t iw = g_finalInW, ih = g_finalInH, ow = g_finalOutW, oh = g_finalOutH;
-        bool upscaling = g_enabled && g_cfg.upscale && iw && (iw < ow || ih < oh);
+        bool upscaling = g_enabled && g_cfg.upscale && g_finalKnown && iw && (iw < ow || ih < oh);
         if (!g_enabled)
             sprintf_s(b, "Game TAA (DLSS off)");
         else if (upscaling)
@@ -2332,6 +2448,8 @@ static void RebuildGrid()
             sprintf_s(b, "DLAA %ux%u", iw, ih);
         else
             sprintf_s(b, "DLSS waiting for the game");
+        if (g_fpsNow > 0)
+            sprintf_s(b + strlen(b), sizeof(b) - strlen(b), "  %.0f FPS", g_fpsNow);
         GridPut(g, 1, 0, b, g_enabled ? cGreen : cYellow);
         auto item = [&](int row, int id, const char* label, const char* value) {
             bool sel = g_menuSel == id;
@@ -2713,9 +2831,16 @@ static void DescribeAddress(uintptr_t a, char* b, size_t n)
 }
 
 
-// The engine's render scale lives in a heap object reached from a static pointer in the exe
-// (found with scan/next/ptrscan): [NeedForSpeedHeat.exe + 0x4269950] + 0x50.
-static const uintptr_t kScalePtrRva = 0x4269950, kScaleFieldOff = 0x50;
+// The engine's render scale lives in a heap object reached from a static pointer in the exe (found with
+// scan/next/ptrscan). Which static pointer survives a restart is not proven yet, so every one that led to it
+// is tried, and a candidate is accepted only if its value matches the real render ratio
+// (TAA width / window width) while the mod is not writing it.
+static const struct
+{
+    uintptr_t rva, off;
+} kScalePaths[] = {{0x4269950, 0x50},  {0x4F030A8, 0xAB0},  {0x4F7E948, 0x1DC0},
+                   {0x4F96F78, 0x37F0}, {0x507B788, 0x2CD0}, {0x529A298, 0x1850}};
+
 static bool g_scaleManual; // set by "usecand"
 static bool g_scaleWriting;
 
@@ -2732,16 +2857,50 @@ static bool ReadSafe(uint64_t a, void* out, size_t n)
     }
 }
 
-static volatile float* ResolveScaleAddress()
+static float RenderRatio()
+{
+    HWND h = g_gameWnd ? g_gameWnd : GetForegroundWindow();
+    DWORD pid = 0;
+    RECT r = {};
+    if (!h || !GetWindowThreadProcessId(h, &pid) || pid != GetCurrentProcessId() || !GetClientRect(h, &r) ||
+        r.right < 320 || !g_taaW)
+        return 0;
+    return (float)g_taaW / (float)r.right;
+}
+
+static volatile float* ScalePathAddress(int i)
 {
     uintptr_t obj = 0;
     float v = 0;
     uintptr_t base = (uintptr_t)GetModuleHandleW(nullptr);
-    if (!ReadSafe(base + kScalePtrRva, &obj, sizeof(obj)) || obj < 0x10000 || obj > 0x7FFFFFFF0000ull)
+    if (!ReadSafe(base + kScalePaths[i].rva, &obj, sizeof(obj)) || obj < 0x10000 || obj > 0x7FFFFFFF0000ull)
         return nullptr;
-    if (!ReadFloatSafe(obj + kScaleFieldOff, &v) || !(v >= 0.2f && v <= 2.0f))
+    if (!ReadFloatSafe(obj + kScalePaths[i].off, &v) || !(v >= 0.2f && v <= 2.0f))
         return nullptr;
-    return (volatile float*)(obj + kScaleFieldOff);
+    return (volatile float*)(obj + kScalePaths[i].off);
+}
+
+static volatile float* ResolveScaleAddress()
+{
+    static int good = -1; // path validated this session
+    if (good >= 0)
+    {
+        if (volatile float* a = ScalePathAddress(good))
+            return a;
+        good = -1;
+    }
+    float ratio = RenderRatio();
+    if (ratio <= 0)
+        return nullptr;
+    for (int i = 0; i < (int)(sizeof(kScalePaths) / sizeof(kScalePaths[0])); i++)
+        if (volatile float* a = ScalePathAddress(i))
+            if (fabsf(*a - ratio) < 0.01f)
+            {
+                good = i;
+                Log("Render scale path %d validated (value %.3f, render ratio %.3f)", i, *a, ratio);
+                return a;
+            }
+    return nullptr;
 }
 
 // Called from the input thread every tick: keeps the engine at the mod's render scale.
@@ -2767,7 +2926,7 @@ static void ApplyRenderScale()
         g_scaleAddr = nullptr, g_scaleManual = false, g_scaleWriting = false;
         return;
     }
-    if (g_cfg.renderScale <= 0.0f)
+    if (g_cfg.renderScale <= 0.0f || !g_enabled) // DLSS off (F10): the vanilla game, its own resolution
     {
         if (g_scaleWriting) // handing control back: restore the game's own value
             WriteFloatSafe(g_scaleAddr, g_scaleGame), g_scaleWriting = false;
@@ -2953,6 +3112,8 @@ static void RunCommand(const char* line)
         sscanf_s(line, "%11s", cmd, (unsigned)sizeof(cmd));
         ScanCommand(cmd, line + strlen(cmd) + (line[strlen(cmd)] ? 1 : 0));
     }
+    else if (!_stricmp(line, "fps"))
+        LogFps();
     else if (!_stricmp(line, "menu"))
     {
         g_menuOpen = !g_menuOpen;

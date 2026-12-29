@@ -50,7 +50,7 @@ int main(){
   ID3D11DeviceContext1* c1; c->QueryInterface(__uuidof(ID3D11DeviceContext1),(void**)&c1);
   ID3DBlob* eb; D3DCompile(kEnc,strlen(kEnc),0,0,0,"main","cs_5_0",0,0,&eb,&err); ID3D11ComputeShader* csEnc; d->CreateComputeShader(eb->GetBufferPointer(),eb->GetBufferSize(),0,&csEnc);
   bool sdr=getenv("NFS_SDR")!=0; DXGI_FORMAT finFmt=sdr?DXGI_FORMAT_R8G8B8A8_UNORM:DXGI_FORMAT_R16G16B16A16_FLOAT;
-  FILE* fd=fopen(sdr?"final_sdr.dxbc":"final_hdr.dxbc","rb"); fseek(fd,0,SEEK_END); long fl=ftell(fd); fseek(fd,0,SEEK_SET); char* fb=new char[fl]; fread(fb,1,fl,fd); fclose(fd);
+  FILE* fd=fopen(getenv("NFS_OTHER")?"final_other.dxbc":sdr?"final_sdr.dxbc":"final_hdr.dxbc","rb"); fseek(fd,0,SEEK_END); long fl=ftell(fd); fseek(fd,0,SEEK_SET); char* fb=new char[fl]; fread(fb,1,fl,fd); fclose(fd);
   printf("final shader hash %016llx\n",(unsigned long long)Fnv(fb,fl));
   ID3D11ComputeShader* csFin; if(FAILED(d->CreateComputeShader(fb,fl,0,&csFin))){printf("final cs failed\n");return 1;}
   sd.Format=DXGI_FORMAT_R16G16B16A16_FLOAT; ID3D11ShaderResourceView* sOut; d->CreateShaderResourceView(out,&sd,&sOut);
@@ -95,8 +95,9 @@ int main(){
     c1->CSSetConstantBuffers1(0,1,&ring,&foff,&fnum); c->CSSetUnorderedAccessViews(0,1,&uFin,0); c->Dispatch(OW/64,OH,1);
     { ID3D11ShaderResourceView* n1[8]={}; ID3D11UnorderedAccessView* n2=0; c->CSSetShaderResources(0,8,n1); c->CSSetUnorderedAccessViews(0,1,&n2,0); }
     c->Flush(); frames++; Sleep(8);
-    if(snapSent && !shotSent && GetTickCount()-t0>13500){FILE* f=fopen("NFSHeatDLSS\\command.txt","wb"); fputs("shot\n",f); fclose(f); shotSent=true;}
-    if(!snapSent && GetTickCount()-t0>12000){FILE* f=fopen("NFSHeatDLSS\\command.txt","wb"); fputs("menu\nstatus\n",f); fclose(f); snapSent=true;}
+    static bool fpsSent=false; if(shotSent && !fpsSent && GetTickCount()-t0>15200){FILE* f=fopen("NFSHeatDLSS\\command.txt","wb"); fputs("fps\n",f); fclose(f); fpsSent=true;}
+    if(snapSent && !shotSent && GetTickCount()-t0>10500){FILE* f=fopen("NFSHeatDLSS\\command.txt","wb"); fputs("on\nmenu\nshot\n",f); fclose(f); shotSent=true;}
+    if(!snapSent && GetTickCount()-t0>7000){FILE* f=fopen("NFSHeatDLSS\\command.txt","wb"); fputs("off\n",f); fclose(f); snapSent=true;}
   }
   // read back output centre pixel: 7.0 = stand-in TAA ran, else DLSS wrote it
   D3D11_TEXTURE2D_DESC td={OW,OH,1,1,finFmt,{1,0},D3D11_USAGE_STAGING,0,D3D11_CPU_ACCESS_READ}; ID3D11Texture2D* st; d->CreateTexture2D(&td,0,&st);
