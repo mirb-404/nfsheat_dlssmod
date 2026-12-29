@@ -33,7 +33,7 @@
 #include "prep_inputs_cs.h" // g_csPrepInputs (fxc output of prep_inputs.hlsl)
 #include "finish_cs.h"      // g_csFinish (fxc output of finish.hlsl)
 
-#define MOD_VERSION "0.1.3"
+#define MOD_VERSION "0.2.0-diag"
 
 // ================================================================== proxy exports
 extern "C" void* g_thunkTargets[32];
@@ -297,6 +297,38 @@ static void RegisterComputeShader(const void* code, SIZE_T len, void* obj)
         }
 }
 
+// The game's final pass (render-res post-processed image -> output res, tone curve, UI blend): HDR and SDR.
+static const uint64_t kFinalHashes[] = {0x16466b8cac726454ull, 0xd8c9a9a456c7b3f5ull};
+static void* g_finalCS[16];
+static volatile LONG g_finalCount;
+
+static void RegisterFinalShader(const void* code, SIZE_T len, void* obj)
+{
+    uint64_t h = Fnv(code, len);
+    for (uint64_t k : kFinalHashes)
+        if (k == h)
+        {
+            AcquireSRWLockExclusive(&g_taaLock);
+            if (g_finalCount < 16)
+            {
+                g_finalCS[g_finalCount] = obj;
+                MemoryBarrier();
+                g_finalCount = g_finalCount + 1;
+            }
+            ReleaseSRWLockExclusive(&g_taaLock);
+            Log("Final-pass compute shader %016llx created: %p", (unsigned long long)h, obj);
+        }
+}
+
+static bool IsFinalShader(void* cs)
+{
+    LONG n = g_finalCount;
+    for (LONG i = 0; cs && i < n; i++)
+        if (g_finalCS[i] == cs)
+            return true;
+    return false;
+}
+
 static bool IsTaaShader(void* cs)
 {
     if (!cs)
@@ -505,17 +537,31 @@ static void STDMETHODCALLTYPE Hk_Unmap(ID3D11DeviceContext* c, ID3D11Resource* r
 }
 
 static bool RunDlss(ID3D11DeviceContext* c, UINT gx, UINT gy);
+static void FinalPassDiag(ID3D11DeviceContext* c, UINT x, UINT y, bool after);
+static volatile LONG g_wantFinalDiag;
+static volatile LONG64 g_nFinal;
 
 static void STDMETHODCALLTYPE Hk_Dispatch(ID3D11DeviceContext* c, UINT x, UINT y, UINT z)
 {
-    if (!t_inMod && g_taaCount)
+    if (!t_inMod && (g_taaCount || g_finalCount))
     {
         ID3D11ComputeShader* cs = nullptr;
         c->CSGetShader(&cs, nullptr, nullptr);
-        bool taa = IsTaaShader(cs);
+        bool taa = IsTaaShader(cs), fin = !taa && IsFinalShader(cs);
         SafeRelease(cs);
         if (taa && RunDlss(c, x, y))
             return;
+        if (fin)
+        {
+            g_nFinal++;
+            bool diag = g_wantFinalDiag > 0 && InterlockedDecrement(&g_wantFinalDiag) >= 0;
+            if (diag)
+                FinalPassDiag(c, x, y, false);
+            ((PFN_Dispatch)g_tmplImm.orig[C_Dispatch])(c, x, y, z);
+            if (diag)
+                FinalPassDiag(c, x, y, true);
+            return;
+        }
     }
     ((PFN_Dispatch)g_tmplImm.orig[C_Dispatch])(c, x, y, z);
 }
@@ -631,7 +677,7 @@ static HRESULT STDMETHODCALLTYPE Hk_CreateComputeShader(ID3D11Device* d, const v
 {
     HRESULT hr = ((PFN_CreateShader)Orig(d, D_CreateComputeShader))(d, code, len, l, out);
     if (SUCCEEDED(hr) && out && *out && !t_inMod)
-        RegisterComputeShader(code, len, *out);
+        RegisterComputeShader(code, len, *out), RegisterFinalShader(code, len, *out);
     return hr;
 }
 
@@ -1054,6 +1100,249 @@ static void Diagnose(ID3D11DeviceContext* c, ID3D11Resource* rColor, ID3D11Resou
     }
     swprintf_s(path, L"%sdiag_%d_motion.png", g_outDir, n);
     WritePng(path, rgb, w, h);
+}
+
+// Reads any common colour texture as RGBA floats (half, float, 8-bit unorm, 10:10:10:2, 11:11:10 float).
+static float UF(uint32_t m, int mb, uint32_t e, int eb) // small unsigned float: mantissa bits mb, exponent bits eb
+{
+    if (e == 0)
+        return ldexpf((float)m / (float)(1 << mb), 1 - ((1 << (eb - 1)) - 1));
+    if (e == (uint32_t)((1 << eb) - 1))
+        return m ? NAN : INFINITY;
+    return ldexpf(1.0f + (float)m / (float)(1 << mb), (int)e - ((1 << (eb - 1)) - 1));
+}
+
+static bool ReadAnyTexture(ID3D11DeviceContext* c, ID3D11Resource* tex, std::vector<float>& rgba, uint32_t& w,
+                           uint32_t& h, DXGI_FORMAT& fmt)
+{
+    ID3D11Texture2D* t2 = nullptr;
+    if (!tex || FAILED(tex->QueryInterface(__uuidof(ID3D11Texture2D), (void**)&t2)))
+        return false;
+    D3D11_TEXTURE2D_DESC d;
+    t2->GetDesc(&d);
+    t2->Release();
+    fmt = d.Format;
+    D3D11_TEXTURE2D_DESC sd = {d.Width, d.Height, 1, 1, d.Format, {1, 0}, D3D11_USAGE_STAGING, 0, D3D11_CPU_ACCESS_READ, 0};
+    ID3D11Device* dev = nullptr;
+    c->GetDevice(&dev);
+    ID3D11Texture2D* st = nullptr;
+    HRESULT hr = dev->CreateTexture2D(&sd, nullptr, &st);
+    dev->Release();
+    if (FAILED(hr))
+        return Log("Readback: staging texture (format %d) failed %08lX", (int)d.Format, hr), false;
+    c->CopySubresourceRegion(st, 0, 0, 0, 0, tex, 0, nullptr);
+    D3D11_MAPPED_SUBRESOURCE m;
+    if (FAILED(c->Map(st, 0, D3D11_MAP_READ, 0, &m)))
+        return st->Release(), false;
+    w = d.Width, h = d.Height;
+    rgba.assign((size_t)w * h * 4, 0.0f);
+    bool ok = true;
+    for (uint32_t y = 0; y < h && ok; y++)
+    {
+        const uint8_t* row = (const uint8_t*)m.pData + (size_t)y * m.RowPitch;
+        for (uint32_t x = 0; x < w; x++)
+        {
+            float* o = &rgba[((size_t)y * w + x) * 4];
+            switch (d.Format)
+            {
+            case DXGI_FORMAT_R16G16B16A16_TYPELESS:
+            case DXGI_FORMAT_R16G16B16A16_FLOAT:
+                for (int k = 0; k < 4; k++)
+                    o[k] = HalfToFloat(((const uint16_t*)row)[x * 4 + k]);
+                break;
+            case DXGI_FORMAT_R32G32B32A32_TYPELESS:
+            case DXGI_FORMAT_R32G32B32A32_FLOAT:
+                memcpy(o, row + x * 16, 16);
+                break;
+            case DXGI_FORMAT_R8G8B8A8_TYPELESS:
+            case DXGI_FORMAT_R8G8B8A8_UNORM:
+            case DXGI_FORMAT_R8G8B8A8_UNORM_SRGB:
+            case DXGI_FORMAT_B8G8R8A8_TYPELESS:
+            case DXGI_FORMAT_B8G8R8A8_UNORM:
+            case DXGI_FORMAT_B8G8R8A8_UNORM_SRGB:
+                for (int k = 0; k < 4; k++)
+                    o[k] = row[x * 4 + k] / 255.0f;
+                break;
+            case DXGI_FORMAT_R10G10B10A2_TYPELESS:
+            case DXGI_FORMAT_R10G10B10A2_UNORM:
+            {
+                uint32_t v = ((const uint32_t*)row)[x];
+                o[0] = (v & 1023) / 1023.0f, o[1] = ((v >> 10) & 1023) / 1023.0f, o[2] = ((v >> 20) & 1023) / 1023.0f,
+                o[3] = (v >> 30) / 3.0f;
+                break;
+            }
+            case DXGI_FORMAT_R11G11B10_FLOAT:
+            {
+                uint32_t v = ((const uint32_t*)row)[x];
+                o[0] = UF(v & 63, 6, (v >> 6) & 31, 5);
+                o[1] = UF((v >> 11) & 63, 6, (v >> 17) & 31, 5);
+                o[2] = UF((v >> 22) & 31, 5, (v >> 27) & 31, 5);
+                o[3] = 1;
+                break;
+            }
+            default:
+                ok = false;
+            }
+            if (!ok)
+                break;
+        }
+    }
+    c->Unmap(st, 0);
+    st->Release();
+    if (!ok)
+        Log("Readback: format %d not supported", (int)d.Format);
+    return ok;
+}
+
+static void LogImageStats(const char* name, const std::vector<float>& img, uint32_t w, uint32_t h)
+{
+    size_t n = (size_t)w * h, bad = 0, neg = 0, over1 = 0;
+    double sum[4] = {};
+    float mx[4] = {-1e30f, -1e30f, -1e30f, -1e30f}, mn[4] = {1e30f, 1e30f, 1e30f, 1e30f};
+    for (size_t i = 0; i < n; i++)
+    {
+        for (int k = 0; k < 4; k++)
+        {
+            float v = img[i * 4 + k];
+            if (!(v == v) || v > 1e30f || v < -1e30f)
+            {
+                bad++;
+                continue;
+            }
+            sum[k] += v, mx[k] = std::max(mx[k], v), mn[k] = std::min(mn[k], v);
+            neg += v < 0 && k < 3;
+        }
+        over1 += Lum(&img[i * 4]) > 1.0f;
+    }
+    Log("  %s %ux%u: mean %.4f %.4f %.4f %.4f, min %.4f %.4f %.4f %.4f, max %.4f %.4f %.4f %.4f; "
+        "luminance >1: %zu px, negative %zu, NaN/Inf %zu",
+        name, w, h, sum[0] / n, sum[1] / n, sum[2] / n, sum[3] / n, mn[0], mn[1], mn[2], mn[3], mx[0], mx[1], mx[2],
+        mx[3], over1, neg, bad);
+}
+
+// Bindings, constants and images of the game's final pass, before (inputs) and after (output) it runs.
+static void FinalPassDiag(ID3D11DeviceContext* c, UINT gx, UINT gy, bool after)
+{
+    static int n;
+    InModScope g;
+    wchar_t path[MAX_PATH];
+    if (!after)
+    {
+        n++;
+        Log("Final diag %d: dispatch %ux%u", n, gx, gy);
+        ID3D11ShaderResourceView* srv[8] = {};
+        c->CSGetShaderResources(0, 8, srv);
+        for (int i = 0; i < 8; i++)
+        {
+            if (!srv[i])
+                continue;
+            D3D11_SHADER_RESOURCE_VIEW_DESC vd;
+            srv[i]->GetDesc(&vd);
+            ID3D11Resource* r = nullptr;
+            srv[i]->GetResource(&r);
+            D3D11_RESOURCE_DIMENSION dim;
+            r->GetType(&dim);
+            if (dim == D3D11_RESOURCE_DIMENSION_TEXTURE2D)
+            {
+                D3D11_TEXTURE2D_DESC d;
+                ((ID3D11Texture2D*)r)->GetDesc(&d);
+                Log("  t%d: tex2d %ux%u res format %d view format %d mips %u", i, d.Width, d.Height, (int)d.Format,
+                    (int)vd.Format, d.MipLevels);
+                if (i <= 1)
+                {
+                    std::vector<float> img;
+                    uint32_t w, h;
+                    DXGI_FORMAT f;
+                    if (ReadAnyTexture(c, r, img, w, h, f))
+                    {
+                        char nm[8];
+                        sprintf_s(nm, "t%d", i);
+                        LogImageStats(nm, img, w, h);
+                        swprintf_s(path, L"%sfinal_%d_t%d.png", g_outDir, n, i);
+                        SaveRgbaPng(img, w, h, i == 0 ? AutoExposure(img) : 1.0f, path);
+                    }
+                }
+            }
+            else if (dim == D3D11_RESOURCE_DIMENSION_TEXTURE1D)
+            {
+                D3D11_TEXTURE1D_DESC d;
+                ((ID3D11Texture1D*)r)->GetDesc(&d);
+                Log("  t%d: tex1d %u format %d", i, d.Width, (int)d.Format);
+            }
+            else if (dim == D3D11_RESOURCE_DIMENSION_BUFFER)
+            {
+                D3D11_BUFFER_DESC d;
+                ((ID3D11Buffer*)r)->GetDesc(&d);
+                Log("  t%d: buffer %u bytes stride %u, view elements %u..+%u", i, d.ByteWidth, d.StructureByteStride,
+                    vd.Buffer.FirstElement, vd.Buffer.NumElements);
+            }
+            r->Release();
+            srv[i]->Release();
+        }
+        // cb0 through a GPU copy.
+        ID3D11DeviceContext1* c1 = nullptr;
+        if (SUCCEEDED(c->QueryInterface(__uuidof(ID3D11DeviceContext1), (void**)&c1)))
+        {
+            ID3D11Buffer* b = nullptr;
+            UINT first = 0, num = 0;
+            c1->CSGetConstantBuffers1(0, 1, &b, &first, &num);
+            if (b)
+            {
+                D3D11_BUFFER_DESC bd;
+                b->GetDesc(&bd);
+                D3D11_BUFFER_DESC sd = {256, D3D11_USAGE_STAGING, 0, D3D11_CPU_ACCESS_READ, 0, 0};
+                ID3D11Device* dev = nullptr;
+                c->GetDevice(&dev);
+                ID3D11Buffer* st = nullptr;
+                if (SUCCEEDED(dev->CreateBuffer(&sd, nullptr, &st)))
+                {
+                    UINT start = first * 16, len = std::min<UINT>(256, bd.ByteWidth - std::min(bd.ByteWidth, start));
+                    D3D11_BOX box = {start, 0, 0, start + len, 1, 1};
+                    c->CopySubresourceRegion(st, 0, 0, 0, 0, b, 0, &box);
+                    D3D11_MAPPED_SUBRESOURCE m;
+                    if (SUCCEEDED(c->Map(st, 0, D3D11_MAP_READ, 0, &m)))
+                    {
+                        const float* f = (const float*)m.pData;
+                        const uint32_t* u = (const uint32_t*)m.pData;
+                        Log("  cb0 (buffer %u bytes, offset %u):", bd.ByteWidth, start);
+                        for (int r = 0; r < 7; r++)
+                            Log("    c%d = %.6g %.6g %.6g %.6g  (%08X %08X %08X %08X)", r, f[r * 4], f[r * 4 + 1],
+                                f[r * 4 + 2], f[r * 4 + 3], u[r * 4], u[r * 4 + 1], u[r * 4 + 2], u[r * 4 + 3]);
+                        c->Unmap(st, 0);
+                    }
+                    st->Release();
+                }
+                dev->Release();
+                b->Release();
+            }
+            c1->Release();
+        }
+    }
+    ID3D11UnorderedAccessView* u = nullptr;
+    c->CSGetUnorderedAccessViews(0, 1, &u);
+    if (u)
+    {
+        D3D11_UNORDERED_ACCESS_VIEW_DESC vd;
+        u->GetDesc(&vd);
+        ID3D11Resource* r = nullptr;
+        u->GetResource(&r);
+        std::vector<float> img;
+        uint32_t w, h;
+        DXGI_FORMAT f;
+        if (ReadAnyTexture(c, r, img, w, h, f))
+        {
+            if (!after)
+                Log("  u0: %ux%u res format %d view format %d", w, h, (int)f, (int)vd.Format);
+            else
+            {
+                LogImageStats("u0 (output)", img, w, h);
+                swprintf_s(path, L"%sfinal_%d_out.png", g_outDir, n);
+                SaveRgbaPng(img, w, h, 1.0f, path);
+            }
+        }
+        r->Release();
+        u->Release();
+    }
 }
 
 // ================================================================== DLSS
@@ -1525,10 +1814,10 @@ static void LogStatus()
         if (s.serial && (!newest || s.serial > newest->serial))
             newest = &s;
     Log("Status: DLSS %s, %lld DLSS frames (+%lld), %lld game-TAA frames (+%lld), %lld stale jitter, "
-        "%lld camera-cut resets, %lld frames without TAA constants, %lld KB constants mirrored; newest view %ux%u "
-        "jitter z %.6f %.6f",
+        "%lld camera-cut resets, %lld frames without TAA constants, %lld final passes, %lld KB constants mirrored; "
+        "newest view %ux%u jitter z %.6f %.6f",
         g_enabled ? "on" : "off", d, d - ld, f, f - lf, (LONG64)g_nStaleJitter, (LONG64)g_nCutResets,
-        (LONG64)g_nNoTaaConsts, (LONG64)(g_flushedBytes / 1024),
+        (LONG64)g_nNoTaaConsts, (LONG64)g_nFinal, (LONG64)(g_flushedBytes / 1024),
         newest ? newest->w : 0, newest ? newest->h : 0, newest ? newest->row6z : 0, newest ? newest->row7z : 0);
     ld = d, lf = f;
 }
@@ -1553,6 +1842,8 @@ static void RunCommand(const char* line)
         SetEnabled(!g_enabled);
     else if (!_stricmp(line, "snap"))
         InterlockedExchange(&g_wantSnap, 1);
+    else if (!_stricmp(line, "finaldiag"))
+        InterlockedExchange(&g_wantFinalDiag, 1);
     else if (!_strnicmp(line, "diag", 4))
     {
         int n = atoi(line + 4);
