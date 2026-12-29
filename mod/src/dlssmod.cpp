@@ -32,8 +32,11 @@
 
 #include "prep_inputs_cs.h" // g_csPrepInputs (fxc output of prep_inputs.hlsl)
 #include "finish_cs.h"      // g_csFinish (fxc output of finish.hlsl)
+#include "final_cs.h"       // g_csFinalPass (fxc output of final.hlsl)
+#include "overlay_cs.h"     // g_csOverlay (fxc output of overlay.hlsl)
+#include "font.h"           // kFontAtlas (from GRB-DLSS)
 
-#define MOD_VERSION "0.2.0-diag"
+#define MOD_VERSION "0.3.1"
 
 // ================================================================== proxy exports
 extern "C" void* g_thunkTargets[32];
@@ -119,8 +122,13 @@ struct Config
 {
     int enabled = 1;            // DLAA on at start
     int toggleKey = 0x79;       // F10
+    int menuKey = 0x24;         // Home
     int preset = 11;            // DLSS render preset hint for DLAA (11 = K, 0 = DLSS default)
     int createFlags = 0x4B;     // IsHDR | MVLowRes | DepthInverted | AutoExposure
+    int upscale = 1;            // 1: when the game renders below output resolution, DLSS upscales to it
+    int upscaleFlags = 0x0A;    // MVLowRes | DepthInverted (the upscale input is the game's tone-mapped image)
+    int mipBias = 1;            // 1: while upscaling, sharpen texture LOD to the output resolution
+    float mipBiasOffset = 0.0f; // added to log2(render / output)
     float mvScaleX = -0.5f;     // MV texture -> pixels: times render width
     float mvScaleY = 0.5f;      // times render height
     float jitterScaleX = -1.0f; // projection row6.z -> pixels: times width/2
@@ -158,8 +166,13 @@ static void LoadConfig(bool startup)
     Config c;
     c.enabled = IniInt(L"Enabled", c.enabled);
     c.toggleKey = IniInt(L"ToggleKey", c.toggleKey);
+    c.menuKey = IniInt(L"MenuKey", c.menuKey);
     c.preset = IniInt(L"Preset", c.preset);
     c.createFlags = IniInt(L"CreateFlags", c.createFlags);
+    c.upscale = IniInt(L"Upscale", c.upscale);
+    c.upscaleFlags = IniInt(L"UpscaleFlags", c.upscaleFlags);
+    c.mipBias = IniInt(L"MipBias", c.mipBias);
+    c.mipBiasOffset = IniFloat(L"MipBiasOffset", c.mipBiasOffset);
     c.mvScaleX = IniFloat(L"MVScaleX", c.mvScaleX);
     c.mvScaleY = IniFloat(L"MVScaleY", c.mvScaleY);
     c.jitterScaleX = IniFloat(L"JitterScaleX", c.jitterScaleX);
@@ -300,6 +313,7 @@ static void RegisterComputeShader(const void* code, SIZE_T len, void* obj)
 // The game's final pass (render-res post-processed image -> output res, tone curve, UI blend): HDR and SDR.
 static const uint64_t kFinalHashes[] = {0x16466b8cac726454ull, 0xd8c9a9a456c7b3f5ull};
 static void* g_finalCS[16];
+static bool g_finalIsHdrCS[16];
 static volatile LONG g_finalCount;
 
 static void RegisterFinalShader(const void* code, SIZE_T len, void* obj)
@@ -312,6 +326,7 @@ static void RegisterFinalShader(const void* code, SIZE_T len, void* obj)
             if (g_finalCount < 16)
             {
                 g_finalCS[g_finalCount] = obj;
+                g_finalIsHdrCS[g_finalCount] = h == kFinalHashes[0];
                 MemoryBarrier();
                 g_finalCount = g_finalCount + 1;
             }
@@ -320,13 +335,14 @@ static void RegisterFinalShader(const void* code, SIZE_T len, void* obj)
         }
 }
 
-static bool IsFinalShader(void* cs)
+// 0: not the final pass, 1: SDR variant, 2: HDR variant
+static int FinalShaderKind(void* cs)
 {
     LONG n = g_finalCount;
     for (LONG i = 0; cs && i < n; i++)
         if (g_finalCS[i] == cs)
-            return true;
-    return false;
+            return g_finalIsHdrCS[i] ? 2 : 1;
+    return 0;
 }
 
 static bool IsTaaShader(void* cs)
@@ -537,9 +553,54 @@ static void STDMETHODCALLTYPE Hk_Unmap(ID3D11DeviceContext* c, ID3D11Resource* r
 }
 
 static bool RunDlss(ID3D11DeviceContext* c, UINT gx, UINT gy);
+static bool RunFinal(ID3D11DeviceContext* c);
+static void DrawOverlay(ID3D11DeviceContext* c);
 static void FinalPassDiag(ID3D11DeviceContext* c, UINT x, UINT y, bool after);
 static volatile LONG g_wantFinalDiag;
 static volatile LONG64 g_nFinal;
+// What the game's final pass looked like most recently (render thread only).
+static uint32_t g_finalInW, g_finalInH, g_finalOutW, g_finalOutH;
+static bool g_finalIsHdr;
+static uint64_t g_finalSeenFrame;
+static uint64_t g_frame;
+// Set by the TAA pass when DLSS will upscale in this frame's final pass.
+struct UpscaleFrame
+{
+    bool pending;
+    struct DlssView* v;
+    float jx, jy;
+    bool reset;
+};
+static UpscaleFrame g_upf;
+
+static void NoteFinalPass(ID3D11DeviceContext* c, int kind)
+{
+    ID3D11ShaderResourceView* s = nullptr;
+    ID3D11UnorderedAccessView* u = nullptr;
+    c->CSGetShaderResources(0, 1, &s);
+    c->CSGetUnorderedAccessViews(0, 1, &u);
+    auto size = [](ID3D11View* v, uint32_t& w, uint32_t& h) {
+        w = h = 0;
+        if (!v)
+            return;
+        ID3D11Resource* r = nullptr;
+        v->GetResource(&r);
+        ID3D11Texture2D* t = nullptr;
+        if (r && SUCCEEDED(r->QueryInterface(__uuidof(ID3D11Texture2D), (void**)&t)))
+        {
+            D3D11_TEXTURE2D_DESC d;
+            t->GetDesc(&d);
+            w = d.Width, h = d.Height;
+            t->Release();
+        }
+        SafeRelease(r);
+    };
+    size(s, g_finalInW, g_finalInH);
+    size(u, g_finalOutW, g_finalOutH);
+    SafeRelease(s), SafeRelease(u);
+    g_finalIsHdr = kind == 2;
+    g_finalSeenFrame = g_frame;
+}
 
 static void STDMETHODCALLTYPE Hk_Dispatch(ID3D11DeviceContext* c, UINT x, UINT y, UINT z)
 {
@@ -547,23 +608,103 @@ static void STDMETHODCALLTYPE Hk_Dispatch(ID3D11DeviceContext* c, UINT x, UINT y
     {
         ID3D11ComputeShader* cs = nullptr;
         c->CSGetShader(&cs, nullptr, nullptr);
-        bool taa = IsTaaShader(cs), fin = !taa && IsFinalShader(cs);
+        bool taa = IsTaaShader(cs);
+        int finKind = taa ? 0 : FinalShaderKind(cs);
+        bool fin = finKind != 0;
         SafeRelease(cs);
         if (taa && RunDlss(c, x, y))
             return;
         if (fin)
         {
             g_nFinal++;
+            NoteFinalPass(c, finKind);
+            bool up = g_upf.pending;
+            g_upf.pending = false;
+            if (up && RunFinal(c))
+            {
+                DrawOverlay(c);
+                return;
+            }
             bool diag = g_wantFinalDiag > 0 && InterlockedDecrement(&g_wantFinalDiag) >= 0;
             if (diag)
                 FinalPassDiag(c, x, y, false);
             ((PFN_Dispatch)g_tmplImm.orig[C_Dispatch])(c, x, y, z);
             if (diag)
                 FinalPassDiag(c, x, y, true);
+            DrawOverlay(c);
             return;
         }
     }
     ((PFN_Dispatch)g_tmplImm.orig[C_Dispatch])(c, x, y, z);
+}
+
+// ------------------------------------------------------------------ texture LOD bias while upscaling
+// The game picks texture mips for its render resolution; DLSS outputs more detail, so samplers get
+// MipLODBias += log2(render / output). Biased copies are cached per game sampler (render thread only).
+typedef void(STDMETHODCALLTYPE* PFN_SetSamplers)(ID3D11DeviceContext*, UINT, UINT, ID3D11SamplerState* const*);
+static float g_mipBiasNow; // set by the TAA hook when upscaling, 0 otherwise
+static struct
+{
+    ID3D11SamplerState *src, *dst;
+    float bias;
+} g_samplerCache[4096];
+static int g_samplerCacheCount;
+static volatile LONG64 g_nBiasedSamplers;
+
+static ID3D11SamplerState* BiasedSampler(ID3D11SamplerState* s)
+{
+    if (!s)
+        return s;
+    if (g_samplerCacheCount > 3000)
+    {
+        for (auto& e : g_samplerCache)
+        {
+            if (e.dst && e.dst != e.src)
+                e.dst->Release();
+            e = {};
+        }
+        g_samplerCacheCount = 0;
+    }
+    uint32_t bk;
+    memcpy(&bk, &g_mipBiasNow, 4);
+    size_t i = (((uintptr_t)s >> 4) ^ bk) * 2654435761u % 4096;
+    for (;; i = (i + 1) % 4096)
+    {
+        if (g_samplerCache[i].src == s && g_samplerCache[i].bias == g_mipBiasNow)
+            return g_samplerCache[i].dst;
+        if (!g_samplerCache[i].src)
+            break;
+    }
+    D3D11_SAMPLER_DESC d;
+    s->GetDesc(&d);
+    ID3D11SamplerState* out = s;
+    bool comparison = (d.Filter & 0x80) != 0, aniso = (d.Filter & 0x40) != 0, mipLinear = (d.Filter & 1) != 0;
+    if (!comparison && (aniso || mipLinear) && d.MaxLOD > 0.0f)
+    {
+        d.MipLODBias = std::max(-16.0f, std::min(15.99f, d.MipLODBias + g_mipBiasNow));
+        ID3D11Device* dev = nullptr;
+        s->GetDevice(&dev);
+        ID3D11SamplerState* b = nullptr;
+        InModScope guard;
+        if (dev && SUCCEEDED(dev->CreateSamplerState(&d, &b)))
+            out = b, g_nBiasedSamplers++;
+        SafeRelease(dev);
+    }
+    g_samplerCache[i] = {s, out, g_mipBiasNow};
+    g_samplerCacheCount++;
+    return out;
+}
+
+template <int Slot> static void STDMETHODCALLTYPE Hk_SetSamplers(ID3D11DeviceContext* c, UINT start, UINT n,
+                                                                  ID3D11SamplerState* const* s)
+{
+    auto orig = (PFN_SetSamplers)g_tmplImm.orig[Slot];
+    if (g_mipBiasNow == 0.0f || t_inMod || !s || n > 16 || c->GetType() != D3D11_DEVICE_CONTEXT_IMMEDIATE)
+        return orig(c, start, n, s);
+    ID3D11SamplerState* tmp[16];
+    for (UINT i = 0; i < n; i++)
+        tmp[i] = BiasedSampler(s[i]);
+    orig(c, start, n, tmp);
 }
 
 static const struct
@@ -571,6 +712,8 @@ static const struct
     int slot;
     void* hook;
 } kCtxHooks[] = {
+    {10, (void*)Hk_SetSamplers<10>}, // PSSetSamplers
+    {70, (void*)Hk_SetSamplers<70>}, // CSSetSamplers
     {C_Map, (void*)Hk_Map},
     {C_Unmap, (void*)Hk_Unmap},
     {C_Dispatch, (void*)Hk_Dispatch},
@@ -1354,23 +1497,26 @@ static NVSDK_NGX_Parameter* g_ngxParams; // create/evaluate parameters
 static ID3DDeviceContextState* g_modState;
 static ID3D11ComputeShader* g_csPrep;
 static ID3D11ComputeShader* g_csFinishObj;
+static ID3D11ComputeShader* g_csFinalObj;
+static ID3D11SamplerState* g_linearClamp;
 static ID3D11Buffer* g_prepCB;
 static int g_evalFailures;
 
 struct DlssView
 {
-    uint32_t w, h;
+    uint32_t w, h;   // render size (inputs)
+    uint32_t ow, oh; // output size (== w, h for DLAA)
     NVSDK_NGX_Handle* handle;
     ID3D11Texture2D *color, *mv, *depth, *out;
+    ID3D11Texture2D* colorLdr; // upscale only: copy of the game's tone-mapped render-res image
     ID3D11UnorderedAccessView* uav[3]; // depth, mv, color
-    ID3D11ShaderResourceView* outSrv;
+    ID3D11ShaderResourceView *outSrv, *colorSrv;
     bool reset;
     uint64_t lastUse;
 };
 static DlssView g_views[4];
-static uint64_t g_frame;
 
-static volatile LONG64 g_nDlss, g_nFallback, g_nStaleJitter, g_nCutResets, g_nNoTaaConsts;
+static volatile LONG64 g_nDlss, g_nFallback, g_nStaleJitter, g_nCutResets, g_nNoTaaConsts, g_nUpscaled;
 static char g_lastFallback[128];
 
 static void Fallback(const char* why)
@@ -1423,6 +1569,15 @@ static bool InitNgx(ID3D11DeviceContext* c)
         hr = dev1->CreateComputeShader(g_csPrepInputs, sizeof(g_csPrepInputs), nullptr, &g_csPrep);
     if (SUCCEEDED(hr))
         hr = dev1->CreateComputeShader(g_csFinish, sizeof(g_csFinish), nullptr, &g_csFinishObj);
+    if (SUCCEEDED(hr))
+        hr = dev1->CreateComputeShader(g_csFinalPass, sizeof(g_csFinalPass), nullptr, &g_csFinalObj);
+    if (SUCCEEDED(hr))
+    {
+        D3D11_SAMPLER_DESC sd = {D3D11_FILTER_MIN_MAG_MIP_LINEAR, D3D11_TEXTURE_ADDRESS_CLAMP, D3D11_TEXTURE_ADDRESS_CLAMP,
+                                 D3D11_TEXTURE_ADDRESS_CLAMP, 0, 1, D3D11_COMPARISON_NEVER, {0, 0, 0, 0}, 0,
+                                 D3D11_FLOAT32_MAX};
+        hr = dev1->CreateSamplerState(&sd, &g_linearClamp);
+    }
     if (FAILED(hr))
     {
         Log("ERROR: input preparation shader creation failed %08lX", hr);
@@ -1476,16 +1631,17 @@ static void ReleaseView(DlssView& v)
     if (v.handle)
         NVSDK_NGX_D3D11_ReleaseFeature(v.handle);
     SafeRelease(v.color), SafeRelease(v.mv), SafeRelease(v.depth), SafeRelease(v.out), SafeRelease(v.outSrv);
+    SafeRelease(v.colorLdr), SafeRelease(v.colorSrv);
     for (auto& u : v.uav)
         SafeRelease(u);
     v = DlssView{};
 }
 
-static DlssView* GetView(ID3D11DeviceContext* c, uint32_t w, uint32_t h)
+static DlssView* GetView(ID3D11DeviceContext* c, uint32_t w, uint32_t h, uint32_t ow, uint32_t oh)
 {
     DlssView* slot = nullptr;
     for (auto& v : g_views)
-        if (v.w == w && v.h == h && v.handle)
+        if (v.w == w && v.h == h && v.ow == ow && v.oh == oh && v.handle)
         {
             v.lastUse = g_frame;
             return &v;
@@ -1501,14 +1657,18 @@ static DlssView* GetView(ID3D11DeviceContext* c, uint32_t w, uint32_t h)
     ReleaseView(*slot);
     ID3D11Device* dev = nullptr;
     c->GetDevice(&dev);
-    auto tex = [&](DXGI_FORMAT f, UINT bind, ID3D11Texture2D** out) {
-        D3D11_TEXTURE2D_DESC d = {w, h, 1, 1, f, {1, 0}, D3D11_USAGE_DEFAULT, bind, 0, 0};
+    bool upscale = ow != w || oh != h;
+    auto texAt = [&](uint32_t tw, uint32_t th, DXGI_FORMAT f, UINT bind, ID3D11Texture2D** out) {
+        D3D11_TEXTURE2D_DESC d = {tw, th, 1, 1, f, {1, 0}, D3D11_USAGE_DEFAULT, bind, 0, 0};
         return SUCCEEDED(dev->CreateTexture2D(&d, nullptr, out));
     };
+    auto tex = [&](DXGI_FORMAT f, UINT bind, ID3D11Texture2D** out) { return texAt(w, h, f, bind, out); };
     const UINT srv = D3D11_BIND_SHADER_RESOURCE, uav = D3D11_BIND_UNORDERED_ACCESS;
     bool ok = tex(DXGI_FORMAT_R16G16B16A16_FLOAT, srv | uav, &slot->color) &&
               tex(DXGI_FORMAT_R16G16_FLOAT, srv | uav, &slot->mv) && tex(DXGI_FORMAT_R32_FLOAT, srv | uav, &slot->depth) &&
-              tex(DXGI_FORMAT_R16G16B16A16_FLOAT, srv | uav, &slot->out) &&
+              texAt(ow, oh, DXGI_FORMAT_R16G16B16A16_FLOAT, srv | uav, &slot->out) &&
+              (!upscale || tex(DXGI_FORMAT_R10G10B10A2_UNORM, srv, &slot->colorLdr)) &&
+              SUCCEEDED(dev->CreateShaderResourceView(slot->color, nullptr, &slot->colorSrv)) &&
               SUCCEEDED(dev->CreateUnorderedAccessView(slot->depth, nullptr, &slot->uav[0])) &&
               SUCCEEDED(dev->CreateUnorderedAccessView(slot->mv, nullptr, &slot->uav[1])) &&
               SUCCEEDED(dev->CreateUnorderedAccessView(slot->color, nullptr, &slot->uav[2])) &&
@@ -1516,7 +1676,7 @@ static DlssView* GetView(ID3D11DeviceContext* c, uint32_t w, uint32_t h)
     dev->Release();
     if (!ok)
     {
-        Log("ERROR: DLSS working textures (%ux%u) could not be created", w, h);
+        Log("ERROR: DLSS working textures (%ux%u -> %ux%u) could not be created", w, h, ow, oh);
         ReleaseView(*slot);
         return nullptr;
     }
@@ -1525,23 +1685,35 @@ static DlssView* GetView(ID3D11DeviceContext* c, uint32_t w, uint32_t h)
     {
         p->Set(NVSDK_NGX_Parameter_DLSS_Hint_Render_Preset_DLAA, (unsigned)g_cfg.preset);
         p->Set(NVSDK_NGX_Parameter_DLSS_Hint_Render_Preset_Quality, (unsigned)g_cfg.preset);
+        p->Set(NVSDK_NGX_Parameter_DLSS_Hint_Render_Preset_Balanced, (unsigned)g_cfg.preset);
+        p->Set(NVSDK_NGX_Parameter_DLSS_Hint_Render_Preset_Performance, (unsigned)g_cfg.preset);
+        p->Set(NVSDK_NGX_Parameter_DLSS_Hint_Render_Preset_UltraPerformance, (unsigned)g_cfg.preset);
     }
+    float ratio = (float)w / (float)ow;
+    NVSDK_NGX_PerfQuality_Value q = ratio >= 0.99f   ? NVSDK_NGX_PerfQuality_Value_DLAA
+                                    : ratio >= 0.65f ? NVSDK_NGX_PerfQuality_Value_MaxQuality
+                                    : ratio >= 0.56f ? NVSDK_NGX_PerfQuality_Value_Balanced
+                                    : ratio >= 0.45f ? NVSDK_NGX_PerfQuality_Value_MaxPerf
+                                                     : NVSDK_NGX_PerfQuality_Value_UltraPerformance;
+    static const char* kQ[] = {"Performance", "Balanced", "Quality", "UltraPerformance", "UltraQuality", "DLAA"};
+    int flags = upscale ? g_cfg.upscaleFlags : g_cfg.createFlags;
     NVSDK_NGX_DLSS_Create_Params cp = {};
     cp.Feature.InWidth = w;
     cp.Feature.InHeight = h;
-    cp.Feature.InTargetWidth = w;
-    cp.Feature.InTargetHeight = h;
-    cp.Feature.InPerfQualityValue = NVSDK_NGX_PerfQuality_Value_DLAA;
-    cp.InFeatureCreateFlags = g_cfg.createFlags;
+    cp.Feature.InTargetWidth = ow;
+    cp.Feature.InTargetHeight = oh;
+    cp.Feature.InPerfQualityValue = q;
+    cp.InFeatureCreateFlags = flags;
     NVSDK_NGX_Result r = NGX_D3D11_CREATE_DLSS_EXT(c, &slot->handle, p, &cp);
-    Log("DLSS feature %ux%u (DLAA, preset %d, flags %X) -> %08X", w, h, g_cfg.preset, g_cfg.createFlags, (unsigned)r);
+    Log("DLSS feature %ux%u -> %ux%u (%s, preset %d, flags %X) -> %08X", w, h, ow, oh,
+        (unsigned)q < 6 ? kQ[q] : "?", g_cfg.preset, flags, (unsigned)r);
     if (NVSDK_NGX_FAILED(r) || !slot->handle)
     {
         slot->handle = nullptr;
         ReleaseView(*slot);
         return nullptr;
     }
-    slot->w = w, slot->h = h, slot->reset = true, slot->lastUse = g_frame;
+    slot->w = w, slot->h = h, slot->ow = ow, slot->oh = oh, slot->reset = true, slot->lastUse = g_frame;
     return slot;
 }
 
@@ -1589,6 +1761,95 @@ static float TaaHistoryWeight(ID3D11DeviceContext1* c1, uint32_t w, uint32_t h)
     }
     b->Release();
     return r;
+}
+
+// Upscale: DLSS on the game's final-pass input (render res, tone-mapped), then the rest of the final pass
+// at output resolution with the game's own curve, HUD and constants. False: let the game's pass run.
+static bool RunFinal(ID3D11DeviceContext* c)
+{
+    DlssView* v = g_upf.v;
+    if (!g_enabled || !v || !v->handle || !v->colorLdr)
+        return false;
+    InModScope guard;
+    ID3D11ShaderResourceView* srv[3] = {};
+    ID3D11UnorderedAccessView* uav = nullptr;
+    ID3D11Buffer* cb = nullptr;
+    UINT first = 0, num = 0;
+    ID3D11DeviceContext1* c1 = nullptr;
+    c->CSGetShaderResources(0, 3, srv);
+    c->CSGetUnorderedAccessViews(0, 1, &uav);
+    if (SUCCEEDED(c->QueryInterface(__uuidof(ID3D11DeviceContext1), (void**)&c1)))
+        c1->CSGetConstantBuffers1(0, 1, &cb, &first, &num);
+    D3D11_TEXTURE2D_DESC din = {}, dout = {};
+    ID3D11Resource* rIn = ViewResource(srv[0], &din);
+    ID3D11Resource* rOut = ViewResource(uav, &dout);
+    const char* why = nullptr;
+    if (!rIn || !rOut || !srv[1] || !srv[2] || !cb || !c1)
+        why = "final pass bindings not as expected";
+    else if (din.Width != v->w || din.Height != v->h || dout.Width != v->ow || dout.Height != v->oh)
+        why = "final pass sizes changed";
+    else if (!FormatIn(din.Format, DXGI_FORMAT_R10G10B10A2_TYPELESS, DXGI_FORMAT_R10G10B10A2_UNORM))
+        why = "unexpected final pass input format";
+    bool ok = false;
+    if (!why)
+    {
+        ID3DDeviceContextState* gameState = nullptr;
+        c1->SwapDeviceContextState(g_modState, &gameState);
+        c->CopyResource(v->colorLdr, rIn);
+        NVSDK_NGX_D3D11_DLSS_Eval_Params ep = {};
+        ep.Feature.pInColor = v->colorLdr;
+        ep.Feature.pInOutput = v->out;
+        ep.pInDepth = v->depth;
+        ep.pInMotionVectors = v->mv;
+        ep.InJitterOffsetX = g_upf.jx;
+        ep.InJitterOffsetY = g_upf.jy;
+        ep.InRenderSubrectDimensions = {v->w, v->h};
+        ep.InReset = g_upf.reset ? 1 : 0;
+        ep.InMVScaleX = g_cfg.mvScaleX * (float)v->w;
+        ep.InMVScaleY = g_cfg.mvScaleY * (float)v->h;
+        NVSDK_NGX_Result r = NGX_D3D11_EVALUATE_DLSS_EXT(c, v->handle, g_ngxParams, &ep);
+        if (NVSDK_NGX_SUCCEED(r))
+        {
+            ID3D11ShaderResourceView* in[3] = {v->outSrv, srv[1], srv[2]};
+            c->CSSetShader(g_csFinalObj, nullptr, 0);
+            c->CSSetShaderResources(0, 3, in);
+            c1->CSSetConstantBuffers1(0, 1, &cb, &first, &num);
+            c->CSSetSamplers(0, 1, &g_linearClamp);
+            c->CSSetUnorderedAccessViews(0, 1, &uav, nullptr);
+            ((PFN_Dispatch)g_tmplImm.orig[C_Dispatch])(c, (v->ow + 7) / 8, (v->oh + 7) / 8, 1);
+            ID3D11ShaderResourceView* ns[3] = {};
+            ID3D11UnorderedAccessView* nu = nullptr;
+            ID3D11Buffer* nb = nullptr;
+            c->CSSetShaderResources(0, 3, ns);
+            c->CSSetUnorderedAccessViews(0, 1, &nu, nullptr);
+            c->CSSetConstantBuffers(0, 1, &nb);
+            c->CSSetShader(nullptr, nullptr, 0);
+            ok = true;
+            g_evalFailures = 0;
+            g_nDlss++, g_nUpscaled++;
+            if (g_nUpscaled == 1)
+                Log("First upscaled frame %ux%u -> %ux%u, jitter %.3f, %.3f px", v->w, v->h, v->ow, v->oh, g_upf.jx,
+                    g_upf.jy);
+        }
+        else
+        {
+            Log("DLSS evaluate (upscale) failed %08X", (unsigned)r);
+            if (++g_evalFailures >= 3)
+            {
+                Log("DLSS turned off after repeated failures");
+                InterlockedExchange(&g_enabled, 0);
+            }
+            why = "DLSS evaluate failed";
+        }
+        c1->SwapDeviceContextState(gameState, nullptr);
+        gameState->Release();
+    }
+    if (!ok)
+        Fallback(why);
+    for (auto& x : srv)
+        SafeRelease(x);
+    SafeRelease(uav), SafeRelease(cb), SafeRelease(c1), SafeRelease(rIn), SafeRelease(rOut);
+    return ok;
 }
 
 static bool RunDlss(ID3D11DeviceContext* c, UINT gx, UINT gy)
@@ -1659,7 +1920,12 @@ static bool RunDlss(ID3D11DeviceContext* c, UINT gx, UINT gy)
         why = "NGX/DLSS not available (see log)";
     if (!why)
         c1->SwapDeviceContextState(g_modState, &gameState);
-    DlssView* v = why ? nullptr : GetView(c, w, h);
+    // Upscale when the game's final pass stretches this image to a larger output (seen in the last frames).
+    bool up = !why && g_cfg.upscale && g_finalIsHdr && g_finalInW == w && g_finalInH == h &&
+              (g_finalOutW > w || g_finalOutH > h) && g_frame - g_finalSeenFrame < 8;
+    uint32_t ow = up ? g_finalOutW : w, oh = up ? g_finalOutH : h;
+    g_mipBiasNow = up && g_cfg.mipBias ? log2f((float)w / (float)ow) + g_cfg.mipBiasOffset : 0.0f;
+    DlssView* v = why ? nullptr : GetView(c, w, h, ow, oh);
     if (!why && !v)
         why = "DLSS feature creation failed";
     if (!why)
@@ -1704,6 +1970,28 @@ static bool RunDlss(ID3D11DeviceContext* c, UINT gx, UINT gy)
             if (hw < 0.5f && !v->reset)
                 v->reset = true, g_nCutResets++;
         }
+        if (up)
+        {
+            // The game's post-processing runs on this frame's jittered image; DLSS runs at the final pass.
+            c->CSSetShader(g_csFinishObj, nullptr, 0);
+            c->CSSetShaderResources(0, 1, &v->colorSrv);
+            c->CSSetUnorderedAccessViews(0, 1, &uav, nullptr);
+            ((PFN_Dispatch)g_tmplImm.orig[C_Dispatch])(c, (w + 7) / 8, (h + 7) / 8, 1);
+            ID3D11ShaderResourceView* ns = nullptr;
+            ID3D11UnorderedAccessView* nu = nullptr;
+            c->CSSetShaderResources(0, 1, &ns);
+            c->CSSetUnorderedAccessViews(0, 1, &nu, nullptr);
+            c->CSSetShader(nullptr, nullptr, 0);
+            g_upf.pending = true;
+            g_upf.v = v;
+            g_upf.jx = g_cfg.jitterScaleX * js->row6z * (float)w * 0.5f;
+            g_upf.jy = g_cfg.jitterScaleY * js->row7z * (float)h * 0.5f;
+            g_upf.reset = v->reset;
+            v->reset = false;
+            ok = true;
+        }
+        else
+        {
         NVSDK_NGX_D3D11_DLSS_Eval_Params ep = {};
         ep.Feature.pInColor = v->color;
         ep.Feature.pInOutput = v->out;
@@ -1743,6 +2031,7 @@ static bool RunDlss(ID3D11DeviceContext* c, UINT gx, UINT gy)
                 Log("DLSS turned off after repeated failures");
                 InterlockedExchange(&g_enabled, 0);
             }
+        }
         }
         if (ok)
             g_lastFallback[0] = 0;
@@ -1814,12 +2103,117 @@ static void LogStatus()
         if (s.serial && (!newest || s.serial > newest->serial))
             newest = &s;
     Log("Status: DLSS %s, %lld DLSS frames (+%lld), %lld game-TAA frames (+%lld), %lld stale jitter, "
-        "%lld camera-cut resets, %lld frames without TAA constants, %lld final passes, %lld KB constants mirrored; "
-        "newest view %ux%u jitter z %.6f %.6f",
-        g_enabled ? "on" : "off", d, d - ld, f, f - lf, (LONG64)g_nStaleJitter, (LONG64)g_nCutResets,
+        "%lld upscaled, final pass %ux%u -> %ux%u %s, mip bias %.2f (%lld samplers), %lld camera-cut resets, %lld frames without TAA constants, "
+        "%lld final passes, %lld KB constants mirrored; newest view %ux%u jitter z %.6f %.6f",
+        g_enabled ? "on" : "off", d, d - ld, f, f - lf, (LONG64)g_nStaleJitter, (LONG64)g_nUpscaled, g_finalInW,
+        g_finalInH, g_finalOutW, g_finalOutH, g_finalIsHdr ? "HDR" : "SDR", g_mipBiasNow, (LONG64)g_nBiasedSamplers,
+        (LONG64)g_nCutResets,
         (LONG64)g_nNoTaaConsts, (LONG64)g_nFinal, (LONG64)(g_flushedBytes / 1024),
         newest ? newest->w : 0, newest ? newest->h : 0, newest ? newest->row6z : 0, newest ? newest->row7z : 0);
     ld = d, lf = f;
+}
+
+// ================================================================== in-game menu (Home) and notices
+// The input thread builds a text grid; the render thread uploads it and draws it into the game's final
+// output after the final pass (no swap-chain hooks: those crash with the Steam overlay in this game).
+static const int kMenuCols = 58, kMenuRows = 13;
+static uint32_t g_grid[kMenuCols * kMenuRows];
+static int g_gridCols, g_gridRows; // used part; 0 rows = nothing to draw
+static volatile LONG g_gridVersion;
+static SRWLOCK g_gridLock = SRWLOCK_INIT;
+static bool g_menuOpen;
+static volatile LONG g_wantShot;
+static int g_menuSel;
+static bool g_menuDirty;
+static char g_toast[64];
+static double g_toastUntil;
+enum { kItemDlss, kItemUpscale, kItemPreset, kItemSave, kItemCount };
+static const struct
+{
+    int value;
+    const char* name;
+} kPresets[] = {{0, "NVIDIA default"}, {6, "F (CNN)"}, {10, "J (DLSS 4)"}, {11, "K (DLSS 4)"},
+                {12, "L (DLSS 4.5)"}, {13, "M (DLSS 4.5)"}};
+
+static const char* PresetName(int v)
+{
+    for (auto& p : kPresets)
+        if (p.value == v)
+            return p.name;
+    return "custom";
+}
+
+static const char* QualityName(float ratio)
+{
+    return ratio >= 0.99f ? "DLAA" : ratio >= 0.65f ? "Quality" : ratio >= 0.56f ? "Balanced"
+                                 : ratio >= 0.45f   ? "Performance"
+                                                    : "Ultra Performance";
+}
+
+static void GridPut(uint32_t* g, int row, int col, const char* t, int colour)
+{
+    for (; *t && col < kMenuCols; t++, col++)
+        g[row * kMenuCols + col] = (uint8_t)*t | (colour << 8);
+}
+
+enum { cWhite, cGrey, cGreen, cYellow, cCyan };
+
+static void RebuildGrid()
+{
+    uint32_t g[kMenuCols * kMenuRows] = {};
+    int cols = 0, rows = 0;
+    char b[96];
+    if (g_menuOpen)
+    {
+        GridPut(g, 0, 0, "NFS Heat DLSS " MOD_VERSION, cCyan);
+        uint32_t iw = g_finalInW, ih = g_finalInH, ow = g_finalOutW, oh = g_finalOutH;
+        bool upscaling = g_enabled && g_cfg.upscale && g_finalIsHdr && iw && (iw < ow || ih < oh);
+        if (!g_enabled)
+            sprintf_s(b, "Game TAA (DLSS off)");
+        else if (upscaling)
+            sprintf_s(b, "DLSS %ux%u -> %ux%u  %s", iw, ih, ow, oh, QualityName((float)iw / ow));
+        else if (iw)
+            sprintf_s(b, "DLAA %ux%u", iw, ih);
+        else
+            sprintf_s(b, "DLSS waiting for the game");
+        GridPut(g, 1, 0, b, g_enabled ? cGreen : cYellow);
+        auto item = [&](int row, int id, const char* label, const char* value) {
+            bool sel = g_menuSel == id;
+            GridPut(g, row, 0, sel ? ">" : " ", cYellow);
+            GridPut(g, row, 2, label, cWhite);
+            if (value)
+            {
+                sprintf_s(b, "< %s >", value);
+                GridPut(g, row, 22, b, sel ? cYellow : cWhite);
+            }
+        };
+        item(3, kItemDlss, "DLSS", g_enabled ? "on" : "off (game TAA)");
+        item(4, kItemUpscale, "Upscaling", g_cfg.upscale ? "on" : "off (DLAA only)");
+        item(5, kItemPreset, "Preset", PresetName(g_cfg.preset));
+        item(6, kItemSave, g_menuDirty ? "Save to NFSHeatDLSS.ini (Enter) *" : "Save to NFSHeatDLSS.ini (Enter)", nullptr);
+        GridPut(g, 8, 0, "Render resolution = game's Resolution Scale:", cGrey);
+        GridPut(g, 9, 0, "100% DLAA, 67% Quality, 58% Balanced, 50% Perf.", cGrey);
+        GridPut(g, 10, 0, "Upscaling needs HDR on.", cGrey);
+        GridPut(g, 12, 0, "Up/Down select  Left/Right change  Home/Esc close", cGrey);
+        cols = kMenuCols, rows = kMenuRows;
+    }
+    else if (NowSec() < g_toastUntil)
+    {
+        GridPut(g, 0, 0, g_toast, cWhite);
+        cols = (int)strlen(g_toast), rows = 1;
+    }
+    AcquireSRWLockExclusive(&g_gridLock);
+    memcpy(g_grid, g, sizeof(g));
+    g_gridCols = cols, g_gridRows = rows;
+    ReleaseSRWLockExclusive(&g_gridLock);
+    InterlockedIncrement(&g_gridVersion);
+}
+
+static void Toast(const char* t)
+{
+    strncpy_s(g_toast, t, _TRUNCATE);
+    g_toastUntil = NowSec() + 2.0;
+    RebuildGrid();
 }
 
 static void SetEnabled(bool on)
@@ -1829,6 +2223,368 @@ static void SetEnabled(bool on)
         InterlockedExchange(&g_wantReset, 1);
     Log("DLSS %s", on ? "on" : "off (game TAA)");
     Beep(on ? 880 : 440, 80);
+    if (!g_menuOpen)
+        Toast(on ? "DLSS on" : "DLSS off (game TAA)");
+}
+
+// While the menu is open, keyboard messages to the game window are swallowed (arrow keys steer otherwise).
+static HWND g_gameWnd;
+static WNDPROC g_gameWndProc;
+static LRESULT CALLBACK MenuWndProc(HWND h, UINT m, WPARAM w, LPARAM l)
+{
+    if (g_menuOpen)
+        switch (m)
+        {
+        case WM_KEYDOWN:
+        case WM_KEYUP:
+        case WM_CHAR:
+            return 0;
+        case WM_INPUT:
+            return DefWindowProcW(h, m, w, l);
+        }
+    return CallWindowProcW(g_gameWndProc, h, m, w, l);
+}
+
+static void SubclassGameWindow()
+{
+    HWND h = GetForegroundWindow();
+    DWORD pid = 0;
+    if (g_gameWnd || !h || !GetWindowThreadProcessId(h, &pid) || pid != GetCurrentProcessId())
+        return;
+    g_gameWndProc = (WNDPROC)GetWindowLongPtrW(h, GWLP_WNDPROC);
+    g_gameWnd = h;
+    SetWindowLongPtrW(h, GWLP_WNDPROC, (LONG_PTR)MenuWndProc);
+    Log("Menu: game window %p subclassed for input while the menu is open", h);
+}
+
+static void SaveMenuSettings()
+{
+    wchar_t v[16];
+    WritePrivateProfileStringW(L"DLSS", L"Enabled", g_enabled ? L"1" : L"0", g_iniPath);
+    WritePrivateProfileStringW(L"DLSS", L"Upscale", g_cfg.upscale ? L"1" : L"0", g_iniPath);
+    swprintf_s(v, L"%d", g_cfg.preset);
+    WritePrivateProfileStringW(L"DLSS", L"Preset", v, g_iniPath);
+    g_menuDirty = false;
+    Log("Menu: settings saved (DLSS %d, upscale %d, preset %d)", (int)g_enabled, g_cfg.upscale, g_cfg.preset);
+}
+
+// Called every 25 ms from the input thread.
+static void MenuTick()
+{
+    static bool was[256];
+    auto pressed = [&](int vk, bool repeat = false) {
+        bool down = (GetAsyncKeyState(vk) & 0x8000) != 0;
+        static double next[256];
+        bool hit = down && (!was[vk] || (repeat && NowSec() >= next[vk]));
+        if (hit)
+            next[vk] = NowSec() + (was[vk] ? 0.08 : 0.4);
+        was[vk] = down;
+        return hit;
+    };
+    bool changed = false;
+    if (g_cfg.menuKey && pressed(g_cfg.menuKey))
+    {
+        g_menuOpen = !g_menuOpen;
+        if (g_menuOpen)
+            SubclassGameWindow();
+        Log("Menu %s", g_menuOpen ? "opened" : "closed");
+        changed = true;
+    }
+    if (g_menuOpen)
+    {
+        if (pressed(VK_ESCAPE))
+            g_menuOpen = false, changed = true;
+        if (pressed(VK_UP, true))
+            g_menuSel = (g_menuSel + kItemCount - 1) % kItemCount, changed = true;
+        if (pressed(VK_DOWN, true))
+            g_menuSel = (g_menuSel + 1) % kItemCount, changed = true;
+        int dir = pressed(VK_LEFT, true) ? -1 : pressed(VK_RIGHT, true) ? 1 : 0;
+        bool enter = pressed(VK_RETURN);
+        if (dir || enter)
+        {
+            changed = true;
+            switch (g_menuSel)
+            {
+            case kItemDlss:
+                SetEnabled(!g_enabled), g_menuDirty = true;
+                break;
+            case kItemUpscale:
+                g_cfg.upscale = !g_cfg.upscale, g_menuDirty = true;
+                InterlockedExchange(&g_wantReset, 1);
+                Log("Menu: upscaling %s", g_cfg.upscale ? "on" : "off");
+                break;
+            case kItemPreset:
+            {
+                int n = (int)(sizeof(kPresets) / sizeof(kPresets[0])), i = 0;
+                while (i < n && kPresets[i].value != g_cfg.preset)
+                    i++;
+                i = i >= n ? 0 : (i + (dir ? dir : 1) + n) % n;
+                g_cfg.preset = kPresets[i].value, g_menuDirty = true;
+                InterlockedExchange(&g_wantRecreate, 1);
+                Log("Menu: preset %s", kPresets[i].name);
+                break;
+            }
+            case kItemSave:
+                if (enter)
+                    SaveMenuSettings();
+                break;
+            }
+        }
+    }
+    else
+        for (int vk : {VK_ESCAPE, VK_UP, VK_DOWN, VK_LEFT, VK_RIGHT, VK_RETURN})
+            was[vk] = (GetAsyncKeyState(vk) & 0x8000) != 0;
+    // Refresh the open menu twice a second for the status line; drop expired notices.
+    static double lastRefresh;
+    static bool toastShown;
+    bool toastNow = NowSec() < g_toastUntil;
+    if (changed || (g_menuOpen && NowSec() - lastRefresh > 0.5) || toastShown != toastNow)
+    {
+        lastRefresh = NowSec();
+        RebuildGrid();
+    }
+    toastShown = toastNow;
+}
+
+// Render thread, after the game's final pass (u0 still bound to the game's output).
+static void DrawOverlay(ID3D11DeviceContext* c)
+{
+    static ID3D11ComputeShader* cs;
+    static ID3D11Buffer *textBuf, *cb;
+    static ID3D11ShaderResourceView *textSrv, *fontSrv;
+    static ID3DDeviceContextState* ovState; // own state: the menu must work before DLSS has ever run
+    static LONG uploaded = -1;
+    static bool failed;
+    if (failed || g_gridRows == 0)
+        return;
+    InModScope guard;
+    if (!cs)
+    {
+        ID3D11Device* dev = nullptr;
+        c->GetDevice(&dev);
+        D3D11_BUFFER_DESC tb = {sizeof(g_grid), D3D11_USAGE_DYNAMIC, D3D11_BIND_SHADER_RESOURCE, D3D11_CPU_ACCESS_WRITE, 0, 0};
+        D3D11_SHADER_RESOURCE_VIEW_DESC tv = {DXGI_FORMAT_R32_UINT, D3D11_SRV_DIMENSION_BUFFER};
+        tv.Buffer.NumElements = kMenuCols * kMenuRows;
+        D3D11_BUFFER_DESC cbd = {32, D3D11_USAGE_DYNAMIC, D3D11_BIND_CONSTANT_BUFFER, D3D11_CPU_ACCESS_WRITE, 0, 0};
+        D3D11_TEXTURE2D_DESC fd = {(UINT)kFontW, (UINT)kFontCH, 1, 1, DXGI_FORMAT_R8_UNORM, {1, 0}, D3D11_USAGE_IMMUTABLE,
+                                   D3D11_BIND_SHADER_RESOURCE, 0, 0};
+        D3D11_SUBRESOURCE_DATA fdat = {kFontAtlas, (UINT)kFontW, 0};
+        ID3D11Texture2D* font = nullptr;
+        ID3D11Device1* dev1 = nullptr;
+        D3D_FEATURE_LEVEL fl = dev->GetFeatureLevel();
+        bool ok = SUCCEEDED(dev->QueryInterface(__uuidof(ID3D11Device1), (void**)&dev1)) &&
+                  SUCCEEDED(dev1->CreateDeviceContextState(0, &fl, 1, D3D11_SDK_VERSION, __uuidof(ID3D11Device1),
+                                                           nullptr, &ovState)) &&
+                  SUCCEEDED(dev->CreateComputeShader(g_csOverlay, sizeof(g_csOverlay), nullptr, &cs)) &&
+                  SUCCEEDED(dev->CreateBuffer(&tb, nullptr, &textBuf)) &&
+                  SUCCEEDED(dev->CreateShaderResourceView(textBuf, &tv, &textSrv)) &&
+                  SUCCEEDED(dev->CreateBuffer(&cbd, nullptr, &cb)) &&
+                  SUCCEEDED(dev->CreateTexture2D(&fd, &fdat, &font)) &&
+                  SUCCEEDED(dev->CreateShaderResourceView(font, nullptr, &fontSrv));
+        SafeRelease(font), SafeRelease(dev1);
+        dev->Release();
+        if (!ok)
+        {
+            Log("ERROR: menu overlay resources could not be created");
+            failed = true;
+            return;
+        }
+    }
+    ID3D11UnorderedAccessView* uav = nullptr;
+    c->CSGetUnorderedAccessViews(0, 1, &uav);
+    ID3D11DeviceContext1* c1 = nullptr;
+    if (!uav || FAILED(c->QueryInterface(__uuidof(ID3D11DeviceContext1), (void**)&c1)))
+    {
+        SafeRelease(uav);
+        return;
+    }
+    ID3DDeviceContextState* gameState = nullptr;
+    c1->SwapDeviceContextState(ovState, &gameState);
+    int cols, rows;
+    D3D11_MAPPED_SUBRESOURCE m;
+    LONG ver = g_gridVersion;
+    AcquireSRWLockShared(&g_gridLock);
+    cols = g_gridCols, rows = g_gridRows;
+    if (ver != uploaded && SUCCEEDED(c->Map(textBuf, 0, D3D11_MAP_WRITE_DISCARD, 0, &m)))
+    {
+        // The grid is kMenuCols wide; the shader reads it with the used width, so repack.
+        uint32_t* dst = (uint32_t*)m.pData;
+        for (int r = 0; r < rows; r++)
+            memcpy(dst + r * cols, g_grid + r * kMenuCols, cols * 4);
+        c->Unmap(textBuf, 0);
+        uploaded = ver;
+    }
+    ReleaseSRWLockShared(&g_gridLock);
+    if (SUCCEEDED(c->Map(cb, 0, D3D11_MAP_WRITE_DISCARD, 0, &m)))
+    {
+        struct
+        {
+            uint32_t x, y, cols, rows;
+            float white, pad[3];
+        } k = {48, 48, (uint32_t)cols, (uint32_t)rows, g_finalIsHdr ? 2.5f : 1.0f, {}};
+        memcpy(m.pData, &k, sizeof(k));
+        c->Unmap(cb, 0);
+    }
+    ID3D11ShaderResourceView* srv[2] = {textSrv, fontSrv};
+    c->CSSetShader(cs, nullptr, 0);
+    c->CSSetShaderResources(0, 2, srv);
+    c->CSSetConstantBuffers(0, 1, &cb);
+    c->CSSetUnorderedAccessViews(0, 1, &uav, nullptr);
+    UINT w = cols * 12 + 24, h = rows * 24 + 24;
+    ((PFN_Dispatch)g_tmplImm.orig[C_Dispatch])(c, (w + 7) / 8, (h + 7) / 8, 1);
+    ID3D11ShaderResourceView* ns[2] = {};
+    ID3D11UnorderedAccessView* nu = nullptr;
+    c->CSSetShaderResources(0, 2, ns);
+    c->CSSetUnorderedAccessViews(0, 1, &nu, nullptr);
+    c1->SwapDeviceContextState(gameState, nullptr);
+    gameState->Release();
+    c1->Release();
+    if (InterlockedExchange(&g_wantShot, 0))
+    {
+        ID3D11Resource* r = nullptr;
+        uav->GetResource(&r);
+        std::vector<float> img;
+        uint32_t iw, ih;
+        DXGI_FORMAT f;
+        if (ReadAnyTexture(c, r, img, iw, ih, f))
+        {
+            static int n;
+            wchar_t path[MAX_PATH];
+            swprintf_s(path, L"%sshot_%d.png", g_outDir, ++n);
+            for (auto& v : img)
+                v /= g_finalIsHdr ? 2.5f : 1.0f; // paper white -> 1 before the PNG tone map
+            SaveRgbaPng(img, iw, ih, 1.0f, path);
+            Log("Shot %d saved (%ux%u)", n, iw, ih);
+        }
+        SafeRelease(r);
+    }
+    uav->Release();
+}
+
+// ------------------------------------------------------------------ memory search (finding the render scale)
+// "scan <float>" collects writable addresses holding that value, "next <float>" keeps those that now
+// hold the new value, "cands" lists them, "poke <index> <float>" writes one.
+static std::vector<uintptr_t> g_scan;
+
+static bool IsWritable(DWORD prot)
+{
+    if (prot & (PAGE_GUARD | PAGE_NOACCESS))
+        return false;
+    return (prot & (PAGE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY)) != 0;
+}
+
+static size_t ScanRegion(const float* p, size_t n, float lo, float hi, std::vector<uintptr_t>& out)
+{
+    size_t found = 0;
+    __try
+    {
+        for (size_t i = 0; i < n; i++)
+            if (p[i] >= lo && p[i] <= hi && out.size() < 20000000)
+                out.push_back((uintptr_t)&p[i]), found++;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+    }
+    return found;
+}
+
+static bool ReadFloatSafe(uintptr_t a, float* v)
+{
+    __try
+    {
+        *v = *(const volatile float*)a;
+        return true;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        return false;
+    }
+}
+
+static void DescribeAddress(uintptr_t a, char* b, size_t n)
+{
+    HMODULE m = nullptr;
+    MEMORY_BASIC_INFORMATION mbi = {};
+    VirtualQuery((void*)a, &mbi, sizeof(mbi));
+    if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                           (LPCWSTR)a, &m) && m)
+    {
+        wchar_t name[MAX_PATH];
+        GetModuleFileNameW(m, name, MAX_PATH);
+        const wchar_t* base = wcsrchr(name, L'\\');
+        _snprintf_s(b, n, _TRUNCATE, "%S+0x%llX", base ? base + 1 : name, (unsigned long long)(a - (uintptr_t)m));
+    }
+    else
+        _snprintf_s(b, n, _TRUNCATE, "%s region %p+0x%llX", mbi.Type == MEM_PRIVATE ? "heap" : "mapped",
+                    mbi.AllocationBase, (unsigned long long)(a - (uintptr_t)mbi.AllocationBase));
+}
+
+static void ScanCommand(const char* cmd, const char* args)
+{
+    double t0 = NowSec();
+    if (!_stricmp(cmd, "scan"))
+    {
+        float v = (float)atof(args), lo = v - 1e-4f, hi = v + 1e-4f;
+        g_scan.clear();
+        g_scan.reserve(1 << 20);
+        size_t regions = 0, bytes = 0;
+        for (uintptr_t a = 0x10000; a < 0x7FFFFFFF0000ull;)
+        {
+            MEMORY_BASIC_INFORMATION mbi;
+            if (!VirtualQuery((void*)a, &mbi, sizeof(mbi)))
+                break;
+            uintptr_t next = (uintptr_t)mbi.BaseAddress + mbi.RegionSize;
+            if (mbi.State == MEM_COMMIT && IsWritable(mbi.Protect) && mbi.RegionSize < (1ull << 32))
+            {
+                ScanRegion((const float*)mbi.BaseAddress, mbi.RegionSize / 4, lo, hi, g_scan);
+                regions++, bytes += mbi.RegionSize;
+            }
+            a = next;
+        }
+        Log("Scan %.4f: %zu matches in %zu regions (%zu MB) in %.1f s", v, g_scan.size(), regions, bytes >> 20,
+            NowSec() - t0);
+    }
+    else if (!_stricmp(cmd, "next"))
+    {
+        float v = (float)atof(args), lo = v - 1e-4f, hi = v + 1e-4f;
+        size_t before = g_scan.size(), k = 0;
+        for (uintptr_t a : g_scan)
+        {
+            float x;
+            if (ReadFloatSafe(a, &x) && x >= lo && x <= hi)
+                g_scan[k++] = a;
+        }
+        g_scan.resize(k);
+        Log("Next %.4f: %zu -> %zu matches", v, before, k);
+    }
+    if (!_stricmp(cmd, "cands") || ((!_stricmp(cmd, "next") || !_stricmp(cmd, "scan")) && g_scan.size() <= 40))
+    {
+        Log("Candidates (%zu):", g_scan.size());
+        for (size_t i = 0; i < g_scan.size() && i < 60; i++)
+        {
+            char d[160];
+            float x = 0;
+            ReadFloatSafe(g_scan[i], &x);
+            DescribeAddress(g_scan[i], d, sizeof(d));
+            Log("  [%zu] %p = %.4f  %s", i, (void*)g_scan[i], x, d);
+        }
+    }
+    else if (!_stricmp(cmd, "poke"))
+    {
+        size_t i = (size_t)atoi(args);
+        const char* sp = strchr(args, ' ');
+        if (i >= g_scan.size() || !sp)
+            return Log("poke: usage poke <index> <value>, %zu candidates", g_scan.size());
+        float v = (float)atof(sp + 1), old = 0;
+        ReadFloatSafe(g_scan[i], &old);
+        DWORD prot;
+        if (VirtualProtect((void*)g_scan[i], 4, PAGE_READWRITE, &prot))
+        {
+            *(volatile float*)g_scan[i] = v;
+            VirtualProtect((void*)g_scan[i], 4, prot, &prot);
+        }
+        Log("poke [%zu] %p: %.4f -> %.4f", i, (void*)g_scan[i], old, v);
+    }
 }
 
 static void RunCommand(const char* line)
@@ -1842,6 +2598,24 @@ static void RunCommand(const char* line)
         SetEnabled(!g_enabled);
     else if (!_stricmp(line, "snap"))
         InterlockedExchange(&g_wantSnap, 1);
+    else if (!_strnicmp(line, "scan ", 5) || !_strnicmp(line, "next ", 5) || !_stricmp(line, "cands") ||
+             !_strnicmp(line, "poke ", 5))
+    {
+        char cmd[8] = {};
+        sscanf_s(line, "%7s", cmd, (unsigned)sizeof(cmd));
+        ScanCommand(cmd, line + strlen(cmd) + (line[strlen(cmd)] ? 1 : 0));
+    }
+    else if (!_stricmp(line, "menu"))
+    {
+        g_menuOpen = !g_menuOpen;
+        RebuildGrid();
+    }
+    else if (!_stricmp(line, "shot"))
+    {
+        if (g_gridRows == 0)
+            Toast("shot");
+        InterlockedExchange(&g_wantShot, 1);
+    }
     else if (!_stricmp(line, "finaldiag"))
         InterlockedExchange(&g_wantFinalDiag, 1);
     else if (!_strnicmp(line, "diag", 4))
@@ -1856,9 +2630,9 @@ static void RunCommand(const char* line)
     else if (!_stricmp(line, "reload"))
     {
         // Jitter/MV scales apply at once; preset and flags need a new feature.
-        int preset = g_cfg.preset, flags = g_cfg.createFlags;
+        int preset = g_cfg.preset, flags = g_cfg.createFlags, uflags = g_cfg.upscaleFlags;
         LoadConfig(false);
-        if (preset != g_cfg.preset || flags != g_cfg.createFlags)
+        if (preset != g_cfg.preset || flags != g_cfg.createFlags || uflags != g_cfg.upscaleFlags)
             InterlockedExchange(&g_wantRecreate, 1);
         Log("Config reloaded: preset %d flags %X MV scale %.3f %.3f jitter scale %.3f %.3f colour clamp %.1f",
             g_cfg.preset, g_cfg.createFlags, g_cfg.mvScaleX, g_cfg.mvScaleY, g_cfg.jitterScaleX, g_cfg.jitterScaleY,
@@ -1905,6 +2679,7 @@ static DWORD WINAPI BootThread(LPVOID)
         if (down && !keyWasDown)
             SetEnabled(!g_enabled);
         keyWasDown = down;
+        MenuTick();
         if (t - lastCmd >= 0.25)
         {
             lastCmd = t;

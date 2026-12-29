@@ -21,6 +21,8 @@ if not exist build mkdir build
 if not exist out mkdir out
 fxc /nologo /T cs_5_0 /E main /O3 /Vn g_csPrepInputs /Fh build\prep_inputs_cs.h src\prep_inputs.hlsl >nul || exit /b 1
 fxc /nologo /T cs_5_0 /E main /O3 /Vn g_csFinish /Fh build\finish_cs.h src\finish.hlsl >nul || exit /b 1
+fxc /nologo /T cs_5_0 /E main /O3 /Vn g_csFinalPass /Fh build\final_cs.h src\final.hlsl >nul || exit /b 1
+fxc /nologo /T cs_5_0 /E main /O3 /Vn g_csOverlay /Fh build\overlay_cs.h src\overlay.hlsl >nul || exit /b 1
 ml64 /nologo /c /Fobuild\thunks.obj src\thunks.asm || exit /b 1
 cl /nologo /c /O2 /MT /EHsc /std:c++17 /W3 /GS- /DUNICODE /D_UNICODE /D_CRT_SECURE_NO_WARNINGS /I"%DLSS_SDK%\include" /Ibuild /Fobuild\dlssmod.obj src\dlssmod.cpp || exit /b 1
 set LIBS=kernel32.lib user32.lib dxguid.lib d3d11.lib advapi32.lib "%DLSS_SDK%\lib\Windows_x86_64\x64\nvsdk_ngx_s.lib"

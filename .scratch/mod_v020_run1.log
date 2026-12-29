@@ -1,0 +1,392 @@
+[    0.002 t39916] NFSHeatDLSS 0.2.0 loaded into NeedForSpeedHeat.exe, DLSS on at start, toggle key 0x79
+[    0.070 t22356] Device creation hooks: export table ok/ok, 0 stored game pointer(s) replaced
+[    0.611 t22356] Immediate context template at d3d11+0x1D34F8 (116/117 slots match)
+[    0.611 t22356] Hooks installed
+[    7.851 t37224] D3D11CreateDevice(flags 80) -> 00000000 device 00000000057FDFF0
+[    8.987 t29272] TAA compute shader c01f6c280db39ee1 created: 000000005F7CAF78
+[    9.336 t26276] Final-pass compute shader 16466b8cac726454 created: 000000006BDF5D38
+[    9.365 t26276] Final-pass compute shader d8c9a9a456c7b3f5 created: 000000006DCDF178
+[    9.549 t11948] Constant ring 00000000728F3320 (1048576 bytes) mirrored for jitter tracking
+[    9.577 t11948] Constant ring 00000000728F09E0 (1048576 bytes) mirrored for jitter tracking
+[    9.580 t11948] Constant ring 00000000728F4920 (1048576 bytes) mirrored for jitter tracking
+[   10.761 t22356] Status: DLSS on, 0 DLSS frames (+0), 0 game-TAA frames (+0), 0 stale jitter, 0 upscaled, final pass 1280x720 -> 2560x1440 SDR, 0 camera-cut resets, 0 frames without TAA constants, 1051 final passes, 8932 KB constants mirrored; newest view 0x0 jitter z 0.000000 0.000000
+[   20.783 t22356] Status: DLSS on, 0 DLSS frames (+0), 0 game-TAA frames (+0), 0 stale jitter, 0 upscaled, final pass 1280x720 -> 2560x1440 SDR, 0 camera-cut resets, 0 frames without TAA constants, 14206 final passes, 114172 KB constants mirrored; newest view 0x0 jitter z 0.000000 0.000000
+[   30.795 t22356] Status: DLSS on, 0 DLSS frames (+0), 0 game-TAA frames (+0), 0 stale jitter, 0 upscaled, final pass 1280x720 -> 2560x1440 HDR, 0 camera-cut resets, 0 frames without TAA constants, 23223 final passes, 278264 KB constants mirrored; newest view 1280x720 jitter z 0.000000 0.000000
+[   40.813 t22356] Status: DLSS on, 0 DLSS frames (+0), 0 game-TAA frames (+0), 0 stale jitter, 0 upscaled, final pass 1280x720 -> 2560x1440 HDR, 0 camera-cut resets, 0 frames without TAA constants, 24293 final passes, 996340 KB constants mirrored; newest view 3120x3120 jitter z 0.000000 0.000000
+[   50.815 t22356] Status: DLSS on, 0 DLSS frames (+0), 0 game-TAA frames (+0), 0 stale jitter, 0 upscaled, final pass 1280x720 -> 2560x1440 HDR, 0 camera-cut resets, 0 frames without TAA constants, 25313 final passes, 2172796 KB constants mirrored; newest view 3120x3120 jitter z 0.000000 0.000000
+[   60.821 t22356] Status: DLSS on, 0 DLSS frames (+0), 0 game-TAA frames (+0), 0 stale jitter, 0 upscaled, final pass 1280x720 -> 2560x1440 HDR, 0 camera-cut resets, 0 frames without TAA constants, 36162 final passes, 2671992 KB constants mirrored; newest view 1280x720 jitter z 0.000000 0.000000
+[   70.830 t22356] Status: DLSS on, 0 DLSS frames (+0), 0 game-TAA frames (+0), 0 stale jitter, 0 upscaled, final pass 1280x720 -> 2560x1440 HDR, 0 camera-cut resets, 0 frames without TAA constants, 47898 final passes, 2859784 KB constants mirrored; newest view 1280x720 jitter z 0.000000 0.000000
+[   80.835 t22356] Status: DLSS on, 0 DLSS frames (+0), 0 game-TAA frames (+0), 0 stale jitter, 0 upscaled, final pass 1280x720 -> 2560x1440 HDR, 0 camera-cut resets, 0 frames without TAA constants, 50329 final passes, 5123584 KB constants mirrored; newest view 640x360 jitter z 0.000000 0.000000
+[   90.842 t22356] Status: DLSS on, 0 DLSS frames (+0), 0 game-TAA frames (+0), 0 stale jitter, 0 upscaled, final pass 1280x720 -> 2560x1440 HDR, 0 camera-cut resets, 0 frames without TAA constants, 52149 final passes, 7579988 KB constants mirrored; newest view 1280x720 jitter z 0.000665 -0.000389
+[   92.865 t11948] NGX: [2026-12-29 01:36:01] [util::setLogFilename:284] Logging to requested file (D:\SteamLibrary\steamapps\common\Need for Speed Heat\NFSHeatDLSS\/nvsdk_ngx.log) enabled successfully
+[   92.865 t11948] NGX: [2026-12-29 01:36:01] [NGXSafeInitializeLog:150] App logging hooks successfully initialized
+[   92.865 t11948] NGX: [2026-12-29 01:36:01] [NGXLoadLibrary:332] error: failed to load NGXCore: 126 (D:\SteamLibrary\steamapps\common\Need for Speed Heat\_nvngx.dll)
+[   92.865 t11948] NGX: [2026-12-29 01:36:01] [NGXLoadLibrary:332] error: failed to load NGXCore: 126 (D:\SteamLibrary\steamapps\common\Need for Speed Heat\nvngx.dll)
+[   92.866 t11948] NGX: [2026-12-29 01:36:01] [NGXGetPathUsingQAI:153] Attempting to read from Parameters\NGXCore\NGXPath
+[   92.866 t11948] NGX: [2026-12-29 01:36:01] [NGXGetPathUsingQAI:177] Path to driverStore found using QAI: C:\WINDOWS\System32\DriverStore\FileRepository\nvaci.inf_amd64_2a89b93dbc79e3df
+[   92.902 t11948] NGX: [2026-12-29 01:36:01] [NGXLoadCoreLibrary:285] Loading C:\WINDOWS\System32\DriverStore\FileRepository\nvaci.inf_amd64_2a89b93dbc79e3df\_nvngx.dll succeeded
+[   93.147 t11948] NGX: [2026-12-29 01:36:02] [ngx::util::openLogFileInPath:246] Logging to requested file (D:\SteamLibrary\steamapps\common\Need for Speed Heat\NFSHeatDLSS\/nvngx.log) enabled successfully
+[   93.147 t11948] NGX: [2026-12-29 01:36:02] [NGXSafeInitializeLog:139] App logging hooks successfully initialized
+[   93.152 t11948] NGX: [2026-12-29 01:36:02] [NGXGetPathUsingQAI:512] Path to driverStore found using QAI: C:\WINDOWS\System32\DriverStore\FileRepository\nvaci.inf_amd64_2a89b93dbc79e3df
+[   93.152 t11948] NGX: [2026-12-29 01:36:02] [NGXGetPath:1046] using path for models: C:\ProgramData\NVIDIA\NGX\models
+[   93.152 t11948] NGX: [2026-12-29 01:36:02] [NGXGetPath:1046] using path for models: C:\ProgramData\NVIDIA\NGX\models
+[   93.185 t11948] NGX: [2026-12-29 01:36:02] [ModifyExistingFolderDACL:211] updated access control list for NGX cache (NGX cache should now be usable by all authenticated users)
+[   93.185 t11948] NGX: [2026-12-29 01:36:02] [NGXCreateModelsFolder:1073] model folder created: C:\ProgramData\NVIDIA\NGX\models
+[   93.186 t11948] NGX: [2026-12-29 01:36:02] [NGXLoadConfig:1145] [dlss]
+[   93.186 t11948] NGX: [2026-12-29 01:36:02] [NGXLoadConfig:1151] app_E658702=0.0.0
+[   93.186 t11948] NGX: [2026-12-29 01:36:02] [NGXLoadConfig:1151] app_E658701=0.0.0
+[   93.186 t11948] NGX: [2026-12-29 01:36:02] [NGXLoadConfig:1151] app_B9FEB50=1.0.108
+[   93.186 t11948] NGX: [2026-12-29 01:36:02] [NGXLoadConfig:1151] app_B9FF4BC=1.0.108
+[   93.186 t11948] NGX: [2026-12-29 01:36:02] [NGXLoadConfig:1151] app_B9FD524=1.0.108
+[   93.186 t11948] NGX: [2026-12-29 01:36:02] [NGXLoadConfig:1151] app_B9DF510=1.3.106
+[   93.186 t11948] NGX: [2026-12-29 01:36:02] [NGXLoadConfig:1151] app_B9CB0B8=1.0.108
+[   93.186 t11948] NGX: [2026-12-29 01:36:02] [NGXLoadConfig:1151] app_B9E26B0=2.1.28
+[   93.186 t11948] NGX: [2026-12-29 01:36:02] [NGXLoadConfig:1151] app_B9D48D0=1.0.108
+[   93.186 t11948] NGX: [2026-12-29 01:36:02] [NGXLoadConfig:1151] app_E99B5EC=1.2.109
+[   93.186 t11948] NGX: [2026-12-29 01:36:02] [NGXLoadConfig:1151] app_B9DFA64=1.0.108
+[   93.186 t11948] NGX: [2026-12-29 01:36:02] [NGXLoadConfig:1151] app_B9FD6C0=1.0.108
+[   93.186 t11948] NGX: [2026-12-29 01:36:02] [NGXLoadConfig:1151] app_B9CF688=2.2.15
+[   93.186 t11948] NGX: [2026-12-29 01:36:02] [NGXLoadConfig:1151] app_B9D6F08=1.0.108
+[   93.186 t11948] NGX: [2026-12-29 01:36:02] [NGXLoadConfig:1151] app_B9BF564=2.1.201
+[   93.186 t11948] NGX: [2026-12-29 01:36:02] [NGXLoadConfig:1151] app_B9DB4F4=1.0.108
+[   93.186 t11948] NGX: [2026-12-29 01:36:02] [NGXLoadConfig:1151] app_B9D2F5C=1.2.110
+[   93.186 t11948] NGX: [2026-12-29 01:36:02] [NGXLoadConfig:1151] app_B9D7388=1.0.108
+[   93.186 t11948] NGX: [2026-12-29 01:36:02] [NGXLoadConfig:1151] app_B9F5618=2.1.29
+[   93.186 t11948] NGX: [2026-12-29 01:36:02] [NGXLoadConfig:1151] app_B9DAE68=1.2.109
+[   93.186 t11948] NGX: [2026-12-29 01:36:02] [NGXLoadConfig:1151] app_B9D8C54=1.2.109
+[   93.186 t11948] NGX: [2026-12-29 01:36:02] [NGXLoadConfig:1151] app_B9D3EF0=2.1.28
+[   93.186 t11948] NGX: [2026-12-29 01:36:02] [NGXLoadConfig:1151] app_B9FACDC=2.1.201
+[   93.186 t11948] NGX: [2026-12-29 01:36:02] [NGXLoadConfig:1151] app_F7361DC=2.1.28
+[   93.186 t11948] NGX: [2026-12-29 01:36:02] [NGXLoadConfig:1151] app_B9C3560=2.1.201
+[   93.186 t11948] NGX: [2026-12-29 01:36:02] [NGXLoadConfig:1151] app_B9B0430=2.1.28
+[   93.186 t11948] NGX: [2026-12-29 01:36:02] [NGXLoadConfig:1151] app_E658700=310.9.16
+[   93.186 t11948] NGX: [2026-12-29 01:36:02] [NGXLoadConfig:1145] [dlisp]
+[   93.186 t11948] NGX: [2026-12-29 01:36:02] [NGXLoadConfig:1151] app_B9CF688=2.1.15
+[   93.186 t11948] NGX: [2026-12-29 01:36:02] [NGXLoadConfig:1151] app_E99B5EC=1.2.102
+[   93.186 t11948] NGX: [2026-12-29 01:36:02] [NGXLoadConfig:1151] app_E658703=310.0.0
+[   93.186 t11948] NGX: [2026-12-29 01:36:02] [NGXLoadConfig:1151] app_B9D8C54=1.2.106
+[   93.186 t11948] NGX: [2026-12-29 01:36:02] [NGXLoadConfig:1151] app_B9D2F5C=1.2.106
+[   93.186 t11948] NGX: [2026-12-29 01:36:02] [NGXLoadConfig:1151] app_B9DF510=1.3.101
+[   93.186 t11948] NGX: [2026-12-29 01:36:02] [NGXLoadConfig:1151] app_B9DAE68=1.2.106
+[   93.186 t11948] NGX: [2026-12-29 01:36:02] [NGXLoadConfig:1145] [sl_sdk_0]
+[   93.186 t11948] NGX: [2026-12-29 01:36:02] [NGXLoadConfig:1151] app_E658703=2.14.16
+[   93.186 t11948] NGX: [2026-12-29 01:36:02] [NGXLoadConfig:1145] [sl_common_0]
+[   93.186 t11948] NGX: [2026-12-29 01:36:02] [NGXLoadConfig:1151] app_E658703=2.14.16
+[   93.186 t11948] NGX: [2026-12-29 01:36:02] [NGXLoadConfig:1145] [sl_deepdvc_0]
+[   93.186 t11948] NGX: [2026-12-29 01:36:02] [NGXLoadConfig:1151] app_E658703=2.14.16
+[   93.186 t11948] NGX: [2026-12-29 01:36:02] [NGXLoadConfig:1145] [sl_dlss_0]
+[   93.186 t11948] NGX: [2026-12-29 01:36:02] [NGXLoadConfig:1151] app_E658703=2.14.16
+[   93.186 t11948] NGX: [2026-12-29 01:36:02] [NGXLoadConfig:1145] [sl_dlss_d_0]
+[   93.186 t11948] NGX: [2026-12-29 01:36:02] [NGXLoadConfig:1151] app_E658703=2.14.16
+[   93.186 t11948] NGX: [2026-12-29 01:36:02] [NGXLoadConfig:1145] [sl_dlss_g_0]
+[   93.186 t11948] NGX: [2026-12-29 01:36:02] [NGXLoadConfig:1151] app_E658703=2.14.16
+[   93.186 t11948] NGX: [2026-12-29 01:36:02] [NGXLoadConfig:1145] [sl_nis_0]
+[   93.186 t11948] NGX: [2026-12-29 01:36:02] [NGXLoadConfig:1151] app_E658703=2.14.16
+[   93.186 t11948] NGX: [2026-12-29 01:36:02] [NGXLoadConfig:1145] [sl_nvperf_0]
+[   93.186 t11948] NGX: [2026-12-29 01:36:02] [NGXLoadConfig:1151] app_E658703=2.14.16
+[   93.186 t11948] NGX: [2026-12-29 01:36:02] [NGXLoadConfig:1145] [sl_pcl_0]
+[   93.186 t11948] NGX: [2026-12-29 01:36:02] [NGXLoadConfig:1151] app_E658703=2.14.16
+[   93.186 t11948] NGX: [2026-12-29 01:36:02] [NGXLoadConfig:1145] [sl_reflex_0]
+[   93.186 t11948] NGX: [2026-12-29 01:36:02] [NGXLoadConfig:1151] app_E658703=2.14.16
+[   93.186 t11948] NGX: [2026-12-29 01:36:02] [NGXLoadConfig:1145] [sl_sdk_override_0]
+[   93.186 t11948] NGX: [2026-12-29 01:36:02] [NGXLoadConfig:1151] app_E658700=2.14.16
+[   93.186 t11948] NGX: [2026-12-29 01:36:02] [NGXLoadConfig:1145] [dlss_override]
+[   93.186 t11948] NGX: [2026-12-29 01:36:02] [NGXLoadConfig:1151] app_E658700=310.9.16
+[   93.187 t11948] NGX: [2026-12-29 01:36:02] [`anonymous-namespace'::LoadMappingFileData:269] listItem.engineVersion .* listItem.genericCMSId 86aa7b4
+[   93.187 t11948] NGX: [2026-12-29 01:36:02] [`anonymous-namespace'::LoadMappingFileData:283]  project id 3F9D696D4363312194B0ECB2671E899F cms id B9FBD50
+[   93.187 t11948] NGX: [2026-12-29 01:36:02] [`anonymous-namespace'::LoadMappingFileData:269] listItem.engineVersion .* listItem.genericCMSId 8618954
+[   93.187 t11948] NGX: [2026-12-29 01:36:02] [`anonymous-namespace'::LoadMappingFileData:269] listItem.engineVersion .* listItem.genericCMSId b9b05cc
+[   93.187 t11948] NGX: [2026-12-29 01:36:02] [`anonymous-namespace'::LoadMappingFileData:269] listItem.engineVersion .* listItem.genericCMSId 876232c
+[   93.187 t11948] NGX: [2026-12-29 01:36:02] [MapProjectId:1879] Found cms id 876232c for engine: custom engineVersion 0.2.0 projectID 8f2c6a1e-3b47-4d59-9e0a-6c1f2b3d4e5a
+[   93.290 t11948] NGX: [2026-12-29 01:36:02] [NGXDRSInit:196] DRS PROFILE FOUND : ProfileName "Need For Speed: Heat", AppName "needforspeedheat.exe"
+[   93.297 t11948] NGX: [2026-12-29 01:36:02] [NGXInitContext:278] called from module DINPUT8.dll at D:\SteamLibrary\steamapps\common\Need for Speed Heat
+[   93.297 t11948] NGX: [2026-12-29 01:36:02] [NGXLoadConfig:1145] [streamline-ota]
+[   93.297 t11948] NGX: [2026-12-29 01:36:02] [NGXLoadConfig:1151] app_84D32F0=1
+[   93.297 t11948] NGX: [2026-12-29 01:36:02] [NGXContextDenyListData::IsFeatureDenied:679] Feature dldenoiser, denial value 0 for Cms ID 876232c
+[   93.298 t11948] NGX: [2026-12-29 01:36:02] [NGXSecureLoadFeature:1444] Feature dldenoiser failed to load (cmsid 141959980) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dldenoiser\versions\0\files, name: 160_876232C.bin)
+[   93.298 t11948] NGX: [2026-12-29 01:36:02] [NGXSecureLoadFeature:1444] Feature dldenoiser failed to load (cmsid 241534723) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dldenoiser\versions\0\files, name: 160_E658703.bin)
+[   93.298 t11948] NGX: [2026-12-29 01:36:02] [NGXReportStatusFeedback:1141] Override shared memory was opened successfully
+[   93.298 t11948] NGX: [2026-12-29 01:36:02] [NGXReportStatusFeedback:1153] Override shared memory was mapped successfully
+[   93.298 t11948] NGX: [2026-12-29 01:36:02] [NGXReportStatusFeedback:1182] Override feedback found available slot 0
+[   93.298 t11948] NGX: [2026-12-29 01:36:02] [NGXContextDenyListData::IsFeatureDenied:679] Feature dlss, denial value 0 for Cms ID 876232c
+[   94.768 t11948] NGX: [2026-12-29 01:36:03] [NGXSecureLoadFeature:1444] Feature dlss failed to load (cmsid 141959980) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlss\versions\0\files, name: 160_876232C.bin)
+[   94.777 t11948] NGX: [2026-12-29 01:36:03] [NGXSecureLoadFeature:1444] Feature dlss failed to load (cmsid 241534723) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlss\versions\0\files, name: 160_E658703.bin)
+[   95.119 t11948] NGX: [2026-12-29 01:36:04] [NGXSecureLoadFeature:1621] app 876232C feature dlss snippet: D:\SteamLibrary\steamapps\common\Need for Speed Heat\/nvngx_dlss.dll version: 310.9.16
+[   95.119 t11948] NGX: [2026-12-29 01:36:04] [NGXContextDenyListData::IsFeatureDenied:679] Feature dlinpainting, denial value 0 for Cms ID 876232c
+[   95.119 t11948] NGX: [2026-12-29 01:36:04] [NGXSecureLoadFeature:1444] Feature dlinpainting failed to load (cmsid 141959980) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlinpainting\versions\0\files, name: 160_876232C.bin)
+[   95.119 t11948] NGX: [2026-12-29 01:36:04] [NGXSecureLoadFeature:1444] Feature dlinpainting failed to load (cmsid 241534723) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlinpainting\versions\0\files, name: 160_E658703.bin)
+[   95.119 t11948] NGX: [2026-12-29 01:36:04] [NGXContextDenyListData::IsFeatureDenied:679] Feature dlisr, denial value 0 for Cms ID 876232c
+[   95.119 t11948] NGX: [2026-12-29 01:36:04] [NGXSecureLoadFeature:1444] Feature dlisr failed to load (cmsid 141959980) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlisr\versions\0\files, name: 160_876232C.bin)
+[   95.119 t11948] NGX: [2026-12-29 01:36:04] [NGXSecureLoadFeature:1444] Feature dlisr failed to load (cmsid 241534723) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlisr\versions\0\files, name: 160_E658703.bin)
+[   95.120 t11948] NGX: [2026-12-29 01:36:04] [NGXContextDenyListData::IsFeatureDenied:679] Feature dlslowmo, denial value 0 for Cms ID 876232c
+[   95.120 t11948] NGX: [2026-12-29 01:36:04] [NGXSecureLoadFeature:1444] Feature dlslowmo failed to load (cmsid 141959980) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlslowmo\versions\0\files, name: 160_876232C.bin)
+[   95.120 t11948] NGX: [2026-12-29 01:36:04] [NGXSecureLoadFeature:1444] Feature dlslowmo failed to load (cmsid 241534723) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlslowmo\versions\0\files, name: 160_E658703.bin)
+[   95.120 t11948] NGX: [2026-12-29 01:36:04] [NGXContextDenyListData::IsFeatureDenied:679] Feature dlvsr, denial value 0 for Cms ID 876232c
+[   95.120 t11948] NGX: [2026-12-29 01:36:04] [NGXSecureLoadFeature:1444] Feature dlvsr failed to load (cmsid 141959980) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlvsr\versions\0\files, name: 160_876232C.bin)
+[   95.120 t11948] NGX: [2026-12-29 01:36:04] [NGXSecureLoadFeature:1444] Feature dlvsr failed to load (cmsid 241534723) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlvsr\versions\0\files, name: 160_E658703.bin)
+[   95.121 t11948] NGX: [2026-12-29 01:36:04] [NGXContextDenyListData::IsFeatureDenied:679] Feature dlcolorize, denial value 0 for Cms ID 876232c
+[   95.121 t11948] NGX: [2026-12-29 01:36:04] [NGXSecureLoadFeature:1444] Feature dlcolorize failed to load (cmsid 141959980) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlcolorize\versions\0\files, name: 160_876232C.bin)
+[   95.121 t11948] NGX: [2026-12-29 01:36:04] [NGXSecureLoadFeature:1444] Feature dlcolorize failed to load (cmsid 241534723) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlcolorize\versions\0\files, name: 160_E658703.bin)
+[   95.121 t11948] NGX: [2026-12-29 01:36:04] [NGXContextDenyListData::IsFeatureDenied:679] Feature dlstyletransfer, denial value 0 for Cms ID 876232c
+[   95.122 t11948] NGX: [2026-12-29 01:36:04] [NGXSecureLoadFeature:1444] Feature dlstyletransfer failed to load (cmsid 141959980) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlstyletransfer\versions\0\files, name: 160_876232C.bin)
+[   95.122 t11948] NGX: [2026-12-29 01:36:04] [NGXSecureLoadFeature:1444] Feature dlstyletransfer failed to load (cmsid 241534723) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlstyletransfer\versions\0\files, name: 160_E658703.bin)
+[   95.122 t11948] NGX: [2026-12-29 01:36:04] [NGXContextDenyListData::IsFeatureDenied:679] Feature dlvdenoiser, denial value 0 for Cms ID 876232c
+[   95.122 t11948] NGX: [2026-12-29 01:36:04] [NGXSecureLoadFeature:1444] Feature dlvdenoiser failed to load (cmsid 141959980) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlvdenoiser\versions\0\files, name: 160_876232C.bin)
+[   95.122 t11948] NGX: [2026-12-29 01:36:04] [NGXSecureLoadFeature:1444] Feature dlvdenoiser failed to load (cmsid 241534723) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlvdenoiser\versions\0\files, name: 160_E658703.bin)
+[   95.123 t11948] NGX: [2026-12-29 01:36:04] [NGXContextDenyListData::IsFeatureDenied:679] Feature dlisp, denial value 0 for Cms ID 876232c
+[   95.123 t11948] NGX: [2026-12-29 01:36:04] [NGXSecureLoadFeature:1444] Feature dlisp failed to load (cmsid 141959980) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlisp\versions\0\files, name: 160_876232C.bin)
+[   95.150 t11948] NGX: [2026-12-29 01:36:04] [NGXSecureLoadFeature:1435] Found dlisp snippet at C:\ProgramData\NVIDIA\NGX\models\dlisp\versions\20316160\files
+[   95.150 t11948] NGX: [2026-12-29 01:36:04] [NGXSecureLoadFeature:1621] app 876232C feature dlisp snippet: C:\ProgramData\NVIDIA\NGX\models\dlisp\versions\20316160\files/160_E658703.bin version: 310.0.0
+[   95.150 t11948] NGX: [2026-12-29 01:36:04] [NGXContextDenyListData::IsFeatureDenied:679] Feature dlresolve, denial value 0 for Cms ID 876232c
+[   95.150 t11948] NGX: [2026-12-29 01:36:04] [NGXSecureLoadFeature:1444] Feature dlresolve failed to load (cmsid 141959980) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlresolve\versions\0\files, name: 160_876232C.bin)
+[   95.150 t11948] NGX: [2026-12-29 01:36:04] [NGXSecureLoadFeature:1444] Feature dlresolve failed to load (cmsid 241534723) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlresolve\versions\0\files, name: 160_E658703.bin)
+[   95.150 t11948] NGX: [2026-12-29 01:36:04] [NGXContextDenyListData::IsFeatureDenied:679] Feature dlssg, denial value 0 for Cms ID 876232c
+[   95.346 t11948] NGX: [2026-12-29 01:36:04] [NGXSecureLoadFeature:1444] Feature dlssg failed to load (cmsid 141959980) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlssg\versions\0\files, name: 160_876232C.bin)
+[   95.346 t11948] NGX: [2026-12-29 01:36:04] [NGXSecureLoadFeature:1444] Feature dlssg failed to load (cmsid 241534723) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlssg\versions\0\files, name: 160_E658703.bin)
+[   95.537 t11948] NGX: [2026-12-29 01:36:04] [NGXValidateSnippetMetaData:1499] error: snippet is using newer GPU arch 190 > 170
+[   95.538 t11948] NGX: [2026-12-29 01:36:04] [NGXSecureLoadFeature:1493] Found dlssg driver fallback snippet at C:\WINDOWS\System32\DriverStore\FileRepository\nvaci.inf_amd64_2a89b93dbc79e3df
+[   95.538 t11948] NGX: [2026-12-29 01:36:04] [NGXSecureLoadFeature:1608] Selected feature module (best choice) is disqualified. Feature is not available.
+[   95.538 t11948] NGX: [2026-12-29 01:36:04] [NGXContextDenyListData::IsFeatureDenied:679] Feature deepdvc, denial value 0 for Cms ID 876232c
+[   95.538 t11948] NGX: [2026-12-29 01:36:04] [NGXSecureLoadFeature:1444] Feature deepdvc failed to load (cmsid 141959980) from cache (location: C:\ProgramData\NVIDIA\NGX\models\deepdvc\versions\0\files, name: 160_876232C.bin)
+[   95.538 t11948] NGX: [2026-12-29 01:36:04] [NGXSecureLoadFeature:1444] Feature deepdvc failed to load (cmsid 241534723) from cache (location: C:\ProgramData\NVIDIA\NGX\models\deepdvc\versions\0\files, name: 160_E658703.bin)
+[   95.538 t11948] NGX: [2026-12-29 01:36:04] [NGXContextDenyListData::IsFeatureDenied:679] Feature dlssd, denial value 0 for Cms ID 876232c
+[   95.713 t11948] NGX: [2026-12-29 01:36:04] [NGXSecureLoadFeature:1444] Feature dlssd failed to load (cmsid 141959980) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlssd\versions\0\files, name: 160_876232C.bin)
+[   95.714 t11948] NGX: [2026-12-29 01:36:04] [NGXSecureLoadFeature:1444] Feature dlssd failed to load (cmsid 241534723) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlssd\versions\0\files, name: 160_E658703.bin)
+[   95.949 t11948] NGX: [2026-12-29 01:36:04] [NGXSecureLoadFeature:1527] Found dlssd driver builtin snippet at C:\WINDOWS\System32\DriverStore\FileRepository\nvaci.inf_amd64_2a89b93dbc79e3df\ngx-builtins
+[   95.949 t11948] NGX: [2026-12-29 01:36:04] [NGXSecureLoadFeature:1621] app 876232C feature dlssd snippet: C:\WINDOWS\System32\DriverStore\FileRepository\nvaci.inf_amd64_2a89b93dbc79e3df\ngx-builtins/nvngx_dlssd.dll version: 310.9.0
+[   95.949 t11948] NGX: [2026-12-29 01:36:04] [NGXContextDenyListData::IsFeatureDenied:679] Feature truehdr, denial value 0 for Cms ID 876232c
+[   95.949 t11948] NGX: [2026-12-29 01:36:04] [NGXSecureLoadFeature:1444] Feature truehdr failed to load (cmsid 141959980) from cache (location: C:\ProgramData\NVIDIA\NGX\models\truehdr\versions\0\files, name: 160_876232C.bin)
+[   95.949 t11948] NGX: [2026-12-29 01:36:04] [NGXSecureLoadFeature:1444] Feature truehdr failed to load (cmsid 241534723) from cache (location: C:\ProgramData\NVIDIA\NGX\models\truehdr\versions\0\files, name: 160_E658703.bin)
+[   95.950 t11948] NGX: [2026-12-29 01:36:04] [NGXContextDenyListData::IsFeatureDenied:679] Feature latewarp, denial value 0 for Cms ID 876232c
+[   95.950 t11948] NGX: [2026-12-29 01:36:04] [NGXSecureLoadFeature:1444] Feature latewarp failed to load (cmsid 141959980) from cache (location: C:\ProgramData\NVIDIA\NGX\models\latewarp\versions\0\files, name: 160_876232C.bin)
+[   95.950 t11948] NGX: [2026-12-29 01:36:04] [NGXSecureLoadFeature:1444] Feature latewarp failed to load (cmsid 241534723) from cache (location: C:\ProgramData\NVIDIA\NGX\models\latewarp\versions\0\files, name: 160_E658703.bin)
+[   95.950 t11948] NGX: [2026-12-29 01:36:04] [NGXContextDenyListData::IsFeatureDenied:679] Feature vsr, denial value 0 for Cms ID 876232c
+[   95.950 t11948] NGX: [2026-12-29 01:36:04] [NGXSecureLoadFeature:1444] Feature vsr failed to load (cmsid 141959980) from cache (location: C:\ProgramData\NVIDIA\NGX\models\vsr\versions\0\files, name: 160_876232C.bin)
+[   95.950 t11948] NGX: [2026-12-29 01:36:04] [NGXSecureLoadFeature:1444] Feature vsr failed to load (cmsid 241534723) from cache (location: C:\ProgramData\NVIDIA\NGX\models\vsr\versions\0\files, name: 160_E658703.bin)
+[   95.950 t11948] NGX: [2026-12-29 01:36:04] [NGXContextDenyListData::IsFeatureDenied:679] Feature fgx, denial value 0 for Cms ID 876232c
+[   95.950 t11948] NGX: [2026-12-29 01:36:04] [NGXSecureLoadFeature:1444] Feature fgx failed to load (cmsid 141959980) from cache (location: C:\ProgramData\NVIDIA\NGX\models\fgx\versions\0\files, name: 160_876232C.bin)
+[   95.979 t11948] NGX: [2026-12-29 01:36:04] [NGXSecureLoadFeature:1444] Feature fgx failed to load (cmsid 241534723) from cache (location: C:\ProgramData\NVIDIA\NGX\models\fgx\versions\0\files, name: 160_E658703.bin)
+[   95.980 t11948] NGX: [2026-12-29 01:36:04] [NGXContextDenyListData::IsFeatureDenied:679] Feature dlssnr, denial value 0 for Cms ID 876232c
+[   96.143 t11948] NGX: [2026-12-29 01:36:05] [NGXSecureLoadFeature:1444] Feature dlssnr failed to load (cmsid 141959980) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlssnr\versions\0\files, name: 160_876232C.bin)
+[   96.143 t11948] NGX: [2026-12-29 01:36:05] [NGXSecureLoadFeature:1444] Feature dlssnr failed to load (cmsid 241534723) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlssnr\versions\0\files, name: 160_E658703.bin)
+[   96.483 t11948] NGX: [2026-12-29 01:36:05] [tid:11948][util::setLogFilename:284] Logging to requested file (D:\SteamLibrary\steamapps\common\Need for Speed Heat\NFSHeatDLSS\//nvngx_dlss_310_9_16.log) enabled successfully
+[   96.483 t11948] NGX: [2026-12-29 01:36:05] [tid:11948][NGXInitLog:208] App logging hooks successfully initialized
+[   96.483 t11948] NGX: [2026-12-29 01:36:05] [tid:11948][NGXInitLog:214] Build v310.9.16 CL 38955375
+[   96.483 t11948] NGX: [2026-12-29 01:36:05] [tid:11948][NGXInitLog:216] Built with APP_NAME = default
+[   96.483 t11948] NGX: [2026-12-29 01:36:05] [tid:11948][NGXInitLog:226] Loaded from path "D:\SteamLibrary\steamapps\common\Need for Speed Heat/nvngx_dlss.dll" by NeedForSpeedHeat.exe
+[   96.484 t11948] NGX: [2026-12-29 01:36:05] [tid:11948][NGXCubinD3D11::Init:223] Enabling texmode_raw
+[   96.484 t11948] NGX: [2026-12-29 01:36:05] [tid:11948][NGXCubinD3D11::Init:227] ID3D11Device::GetCreationFlags() = 0x80
+[   96.485 t11948] NGX: [2026-12-29 01:36:05] [tid:11948][NGXCubinKernelMap::InitCubins:42] Loading NGXCubin kernels
+[   96.485 t11948] NGX: [2026-12-29 01:36:05] [tid:11948][NGXCubinGeneric::SetGPUArch:413] SetGPUArch:: Gpu count = 1, luid: 0x158ad
+[   96.486 t11948] NGX: [2026-12-29 01:36:05] [tid:11948][NGXCubinGeneric::SetGPUArch:473] m_gpuArch = 0x170
+[   96.486 t11948] NGX: [2026-12-29 01:36:05] [tid:11948][NGXCubinGeneric::genericPostInit:164] Fast UAV clear: supported
+[   96.486 t11948] NGX: [2026-12-29 01:36:05] [tid:11948][DLSSCubinKernelMap::InitCubins:303] Setting DLAA Cubins
+[   96.486 t11948] NGX: [2026-12-29 01:36:05] [tid:11948][DLSSCubinKernelMap::InitCubins:303] Setting DLSS Debug Cubins
+[   96.486 t11948] NGX: [2026-12-29 01:36:05] [tid:11948][DLSSCubinKernelMap::InitCubins:303] Setting DLTSS Engine Cubins
+[   96.487 t11948] NGX: [2026-12-29 01:36:05] [tid:11948][DLSSCubinKernelMap::InitCubins:303] Setting DLTSS NW Cubins
+[   96.487 t11948] NGX: [2026-12-29 01:36:05] [tid:11948][DLSSCubinKernelMap::InitCubins:303] Setting DLTSS NW E5M3_SKIP Cubins
+[   96.487 t11948] NGX: [2026-12-29 01:36:05] [tid:11948][DLSSCubinKernelMap::InitCubins:303] Setting DLTSS NW Cubins
+[   96.487 t11948] NGX: [2026-12-29 01:36:05] [tid:11948][DldnCubinKernelMap::InitCubins:138] Setting DLDN Engine Pre / Post Cubins
+[   96.943 t11948] NGX: [2026-12-29 01:36:05] [tid:11948][util::setLogFilename:284] Logging to requested file (D:\SteamLibrary\steamapps\common\Need for Speed Heat\NFSHeatDLSS\//nvngx_dlssd_310_9_0.log) enabled successfully
+[   96.943 t11948] NGX: [2026-12-29 01:36:05] [tid:11948][NGXInitLog:208] App logging hooks successfully initialized
+[   96.943 t11948] NGX: [2026-12-29 01:36:05] [tid:11948][NGXInitLog:214] Build v310.9.0 CL 38768904
+[   96.943 t11948] NGX: [2026-12-29 01:36:05] [tid:11948][NGXInitLog:216] Built with APP_NAME = ngx_driver_builtin
+[   96.943 t11948] NGX: [2026-12-29 01:36:05] [tid:11948][NGXInitLog:226] Loaded from path "C:\WINDOWS\System32\DriverStore\FileRepository\nvaci.inf_amd64_2a89b93dbc79e3df\ngx-builtins/nvngx_dlssd.dll" by NeedForSpeedHeat.exe
+[   96.943 t11948] NGX: [2026-12-29 01:36:05] [tid:11948][NGXCubinD3D11::Init:223] Enabling texmode_raw
+[   96.943 t11948] NGX: [2026-12-29 01:36:05] [tid:11948][NGXCubinD3D11::Init:227] ID3D11Device::GetCreationFlags() = 0x80
+[   96.943 t11948] NGX: [2026-12-29 01:36:05] [tid:11948][NGXCubinKernelMap::InitCubins:42] Loading NGXCubin kernels
+[   96.944 t11948] NGX: [2026-12-29 01:36:05] [tid:11948][NGXCubinGeneric::SetGPUArch:413] SetGPUArch:: Gpu count = 1, luid: 0x158ad
+[   96.945 t11948] NGX: [2026-12-29 01:36:05] [tid:11948][NGXCubinGeneric::SetGPUArch:473] m_gpuArch = 0x170
+[   96.945 t11948] NGX: [2026-12-29 01:36:05] [tid:11948][NGXCubinGeneric::genericPostInit:164] Fast UAV clear: supported
+[   96.945 t11948] NGX: [2026-12-29 01:36:05] [tid:11948][DLSSCubinKernelMap::InitCubins:208] Setting DLSS Base Cubins for standalone RR
+[   96.945 t11948] NGX: [2026-12-29 01:36:05] [tid:11948][DldnCubinKernelMap::InitCubins:156] Setting DLDN Engine Pre / Post Cubins
+[   96.945 t11948] NGX: [2026-12-29 01:36:05] [tid:11948][DldnCubinKernelMap::InitCubins:188] Setting DLDN Engine Pre / Post Cubins
+[   96.952 t11948] NGX D3D11 init -> 00000001
+[   96.952 t11948] DLSS available=1 needsDriver=0 (min 470.0) initResult=00000001
+[   96.953 t11948] NGX: [2026-12-29 01:36:05] [NVSDK_NGX_CreateFeature_Validate:762] app id is 141959980 
+[   96.953 t11948] NGX: [2026-12-29 01:36:05] [tid:11948][NgxRayReconstruction::FillCreationParams::<lambda_5bd36971463f469fd81574f74f368df1>::operator ():1733] Info: (DLAA) Using Default Overriden Preset Preset_D
+[   96.953 t11948] NGX: [2026-12-29 01:36:05] [tid:11948][NgxRayReconstruction::FillCreationParams::<lambda_5bd36971463f469fd81574f74f368df1>::operator ():1733] Info: (Quality) Using Default Overriden Preset Preset_D
+[   96.953 t11948] NGX: [2026-12-29 01:36:05] [tid:11948][NgxRayReconstruction::FillCreationParams::<lambda_5bd36971463f469fd81574f74f368df1>::operator ():1733] Info: (Balanced) Using Default Overriden Preset Preset_D
+[   96.953 t11948] NGX: [2026-12-29 01:36:05] [tid:11948][NgxRayReconstruction::FillCreationParams::<lambda_5bd36971463f469fd81574f74f368df1>::operator ():1733] Info: (Perf) Using Default Overriden Preset Preset_D
+[   96.953 t11948] NGX: [2026-12-29 01:36:05] [tid:11948][NgxRayReconstruction::FillCreationParams::<lambda_5bd36971463f469fd81574f74f368df1>::operator ():1733] Info: (UltraPerf) Using Default Overriden Preset Preset_D
+[   96.953 t11948] NGX: [2026-12-29 01:36:05] [tid:11948][NgxRayReconstruction::FillCreationParams::<lambda_5bd36971463f469fd81574f74f368df1>::operator ():1733] Info: (UltraQuality) Using Default Overriden Preset Preset_D
+[   96.953 t11948] NGX: [2026-12-29 01:36:05] [tid:11948][NgxDltss::FillCreationParams::<lambda_cef418e50ae0bb979313c68b3f92b7fd>::operator ():2763] Info: (DLAA) Using App hint Preset K
+[   96.953 t11948] NGX: [2026-12-29 01:36:05] [tid:11948][NgxDltss::FillCreationParams::<lambda_cef418e50ae0bb979313c68b3f92b7fd>::operator ():2763] Info: (Quality) Using App hint Preset K
+[   96.953 t11948] NGX: [2026-12-29 01:36:05] [tid:11948][NgxDltss::FillCreationParams::<lambda_cef418e50ae0bb979313c68b3f92b7fd>::operator ():2763] Info: (Balanced) Using App hint Preset K
+[   96.953 t11948] NGX: [2026-12-29 01:36:05] [tid:11948][NgxDltss::FillCreationParams::<lambda_cef418e50ae0bb979313c68b3f92b7fd>::operator ():2763] Info: (Perf) Using App hint Preset K
+[   96.953 t11948] NGX: [2026-12-29 01:36:05] [tid:11948][NgxDltss::FillCreationParams::<lambda_cef418e50ae0bb979313c68b3f92b7fd>::operator ():2763] Info: (UltraPerf) Using App hint Preset K
+[   96.953 t11948] NGX: [2026-12-29 01:36:05] [tid:11948][NgxDltss::FillCreationParams::<lambda_cef418e50ae0bb979313c68b3f92b7fd>::operator ():2753] Info: (UltraQuality) App hint Preset Unspecified or Overridden, using title default Preset K
+[   96.956 t11948] NGX: [2026-12-29 01:36:05] [tid:11948][PaddedWindowNetwork::CreatePaddedWindowNetwork:399] Container0Tensor: 18 MiB allocated
+[   96.956 t11948] NGX: [2026-12-29 01:36:05] [tid:11948][PaddedWindowNetwork::CreatePaddedWindowNetwork:403] Container1Tensor: 22 MiB aliased
+[   96.956 t11948] NGX: [2026-12-29 01:36:05] [tid:11948][PaddedWindowNetwork::CreatePaddedWindowNetwork:407] Container2Tensor: 15 MiB aliased
+[   97.024 t11948] DLSS feature 1280x720 -> 2560x1440 (Performance, preset 11, flags A) -> 00000001
+[   97.026 t11948] First upscaled frame 1280x720 -> 2560x1440, jitter -0.287, 0.326 px
+[   97.038 t11948] Constant ring 0000000251B0EE20 (1048576 bytes) mirrored for jitter tracking
+[   97.487 t11948] Constant ring 0000000251B0B1A0 (1048576 bytes) mirrored for jitter tracking
+[   97.612 t29892] Constant ring 0000000230A696A0 (1048576 bytes) mirrored for jitter tracking
+[  100.313 t11948] Constant ring 0000000230D2A020 (1048576 bytes) mirrored for jitter tracking
+[  100.323 t11948] Constant ring 0000000230D27F20 (1048576 bytes) mirrored for jitter tracking
+[  100.859 t22356] Status: DLSS on, 273 DLSS frames (+273), 0 game-TAA frames (+0), 0 stale jitter, 273 upscaled, final pass 1280x720 -> 2560x1440 HDR, 0 camera-cut resets, 273 frames without TAA constants, 52642 final passes, 8482880 KB constants mirrored; newest view 3120x3120 jitter z 0.000000 0.000000
+[  110.882 t22356] Status: DLSS on, 985 DLSS frames (+712), 0 game-TAA frames (+0), 1 stale jitter, 985 upscaled, final pass 1280x720 -> 2560x1440 HDR, 0 camera-cut resets, 985 frames without TAA constants, 53354 final passes, 10953852 KB constants mirrored; newest view 3120x3120 jitter z 0.000000 0.000000
+[  120.889 t22356] Status: DLSS on, 1596 DLSS frames (+611), 0 game-TAA frames (+0), 5 stale jitter, 1596 upscaled, final pass 1280x720 -> 2560x1440 HDR, 0 camera-cut resets, 1597 frames without TAA constants, 53965 final passes, 13164936 KB constants mirrored; newest view 1280x720 jitter z 0.000707 -0.000612
+[  130.911 t22356] Status: DLSS on, 2206 DLSS frames (+610), 0 game-TAA frames (+0), 6 stale jitter, 2206 upscaled, final pass 1280x720 -> 2560x1440 HDR, 0 camera-cut resets, 2206 frames without TAA constants, 54575 final passes, 15302120 KB constants mirrored; newest view 640x360 jitter z 0.000000 0.000000
+[  132.426 t11948] Game TAA used: final pass sizes changed
+[  132.649 t11948] NGX: [2026-12-29 01:36:41] [NVSDK_NGX_CreateFeature_Validate:762] app id is 141959980 
+[  132.649 t11948] NGX: [2026-12-29 01:36:41] [tid:11948][NgxRayReconstruction::FillCreationParams::<lambda_5bd36971463f469fd81574f74f368df1>::operator ():1733] Info: (DLAA) Using Default Overriden Preset Preset_D
+[  132.649 t11948] NGX: [2026-12-29 01:36:41] [tid:11948][NgxRayReconstruction::FillCreationParams::<lambda_5bd36971463f469fd81574f74f368df1>::operator ():1733] Info: (Quality) Using Default Overriden Preset Preset_D
+[  132.649 t11948] NGX: [2026-12-29 01:36:41] [tid:11948][NgxRayReconstruction::FillCreationParams::<lambda_5bd36971463f469fd81574f74f368df1>::operator ():1733] Info: (Balanced) Using Default Overriden Preset Preset_D
+[  132.649 t11948] NGX: [2026-12-29 01:36:41] [tid:11948][NgxRayReconstruction::FillCreationParams::<lambda_5bd36971463f469fd81574f74f368df1>::operator ():1733] Info: (Perf) Using Default Overriden Preset Preset_D
+[  132.649 t11948] NGX: [2026-12-29 01:36:41] [tid:11948][NgxRayReconstruction::FillCreationParams::<lambda_5bd36971463f469fd81574f74f368df1>::operator ():1733] Info: (UltraPerf) Using Default Overriden Preset Preset_D
+[  132.649 t11948] NGX: [2026-12-29 01:36:41] [tid:11948][NgxRayReconstruction::FillCreationParams::<lambda_5bd36971463f469fd81574f74f368df1>::operator ():1733] Info: (UltraQuality) Using Default Overriden Preset Preset_D
+[  132.649 t11948] NGX: [2026-12-29 01:36:41] [tid:11948][NgxDltss::FillCreationParams::<lambda_cef418e50ae0bb979313c68b3f92b7fd>::operator ():2763] Info: (DLAA) Using App hint Preset K
+[  132.649 t11948] NGX: [2026-12-29 01:36:41] [tid:11948][NgxDltss::FillCreationParams::<lambda_cef418e50ae0bb979313c68b3f92b7fd>::operator ():2763] Info: (Quality) Using App hint Preset K
+[  132.649 t11948] NGX: [2026-12-29 01:36:41] [tid:11948][NgxDltss::FillCreationParams::<lambda_cef418e50ae0bb979313c68b3f92b7fd>::operator ():2763] Info: (Balanced) Using App hint Preset K
+[  132.649 t11948] NGX: [2026-12-29 01:36:41] [tid:11948][NgxDltss::FillCreationParams::<lambda_cef418e50ae0bb979313c68b3f92b7fd>::operator ():2763] Info: (Perf) Using App hint Preset K
+[  132.649 t11948] NGX: [2026-12-29 01:36:41] [tid:11948][NgxDltss::FillCreationParams::<lambda_cef418e50ae0bb979313c68b3f92b7fd>::operator ():2763] Info: (UltraPerf) Using App hint Preset K
+[  132.649 t11948] NGX: [2026-12-29 01:36:41] [tid:11948][NgxDltss::FillCreationParams::<lambda_cef418e50ae0bb979313c68b3f92b7fd>::operator ():2753] Info: (UltraQuality) App hint Preset Unspecified or Overridden, using title default Preset K
+[  132.652 t11948] NGX: [2026-12-29 01:36:41] [tid:11948][AliasTensorContainer:192] Texture is too small to fit tensor buffer: 1966080 < 6291456
+[  132.652 t11948] NGX: [2026-12-29 01:36:41] [tid:11948][AliasTensorContainer:192] Texture is too small to fit tensor buffer: 1966080 < 4214784
+[  132.652 t11948] NGX: [2026-12-29 01:36:41] [tid:11948][PaddedWindowNetwork::CreatePaddedWindowNetwork:399] Container0Tensor: 5 MiB allocated
+[  132.652 t11948] NGX: [2026-12-29 01:36:41] [tid:11948][PaddedWindowNetwork::CreatePaddedWindowNetwork:403] Container1Tensor: 6 MiB allocated
+[  132.652 t11948] NGX: [2026-12-29 01:36:41] [tid:11948][PaddedWindowNetwork::CreatePaddedWindowNetwork:407] Container2Tensor: 4 MiB allocated
+[  132.730 t11948] DLSS feature 640x360 -> 640x360 (DLAA, preset 11, flags 4B) -> 00000001
+[  132.731 t11948] NGX: [2026-12-29 01:36:41] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x0000000283475BA0
+[  132.912 t11948] NGX: [2026-12-29 01:36:41] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x0000000251B0CD20
+[  132.912 t11948] NGX: [2026-12-29 01:36:41] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x000000023ADDF760
+[  132.912 t11948] NGX: [2026-12-29 01:36:41] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x0000000251B0C4E0
+[  132.912 t11948] NGX: [2026-12-29 01:36:41] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x000000023ADDF1E0
+[  132.912 t11948] NGX: [2026-12-29 01:36:41] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x0000000251B0BCA0
+[  132.912 t11948] NGX: [2026-12-29 01:36:41] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x000000023ADE15A0
+[  132.943 t11948] NGX: [2026-12-29 01:36:41] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x0000000251B0CFE0
+[  132.943 t11948] NGX: [2026-12-29 01:36:41] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x0000000251B0D560
+[  132.996 t11948] NGX: [2026-12-29 01:36:41] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x000000023ADDFA20
+[  132.996 t11948] NGX: [2026-12-29 01:36:41] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x0000000251B0DAE0
+[  132.996 t11948] NGX: [2026-12-29 01:36:41] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x0000000251B0D2A0
+[  132.996 t11948] NGX: [2026-12-29 01:36:41] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x0000000251B0E5E0
+[  134.495 t11948] NGX: [2026-12-29 01:36:43] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x0000000251B0C4E0
+[  134.606 t11948] NGX: [2026-12-29 01:36:43] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x0000000258A7F1A0
+[  134.606 t11948] NGX: [2026-12-29 01:36:43] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x0000000283475360
+[  134.606 t11948] NGX: [2026-12-29 01:36:43] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x00000002834750A0
+[  134.606 t11948] NGX: [2026-12-29 01:36:43] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x00000002834745A0
+[  134.606 t11948] NGX: [2026-12-29 01:36:43] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x00000002834758E0
+[  134.606 t11948] NGX: [2026-12-29 01:36:43] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x00000002834766A0
+[  134.631 t11948] NGX: [2026-12-29 01:36:43] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x0000000283474DE0
+[  134.631 t11948] NGX: [2026-12-29 01:36:43] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x0000000283475E60
+[  134.631 t11948] NGX: [2026-12-29 01:36:43] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x00000002834763E0
+[  134.631 t11948] NGX: [2026-12-29 01:36:43] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x0000000283474860
+[  134.631 t11948] NGX: [2026-12-29 01:36:43] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x0000000283474B20
+[  134.631 t11948] NGX: [2026-12-29 01:36:43] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x0000000258A7D360
+[  134.631 t11948] NGX: [2026-12-29 01:36:43] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x0000000258A7E960
+[  134.631 t11948] NGX: [2026-12-29 01:36:43] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x0000000258A7C020
+[  134.660 t11948] NGX: [2026-12-29 01:36:43] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x0000000283472FA0
+[  134.661 t11948] NGX: [2026-12-29 01:36:43] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x0000000283476960
+[  134.688 t11948] NGX: [2026-12-29 01:36:43] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x0000000283475BA0
+[  140.932 t22356] Status: DLSS on, 2395 DLSS frames (+189), 1 game-TAA frames (+1), 6 stale jitter, 2367 upscaled, final pass 1280x720 -> 2560x1440 HDR, 0 camera-cut resets, 2396 frames without TAA constants, 55236 final passes, 16776184 KB constants mirrored; newest view 640x360 jitter z 0.000000 0.000000
+[  150.940 t22356] Status: DLSS on, 2425 DLSS frames (+30), 1 game-TAA frames (+0), 6 stale jitter, 2397 upscaled, final pass 1280x720 -> 2560x1440 HDR, 0 camera-cut resets, 2426 frames without TAA constants, 56618 final passes, 19225632 KB constants mirrored; newest view 1280x720 jitter z -0.000462 0.000796
+[  160.950 t22356] Status: DLSS on, 3066 DLSS frames (+641), 1 game-TAA frames (+0), 39 stale jitter, 3038 upscaled, final pass 1280x720 -> 2560x1440 HDR, 0 camera-cut resets, 3067 frames without TAA constants, 57259 final passes, 21635812 KB constants mirrored; newest view 1280x720 jitter z 0.000000 0.000000
+[  165.873 t22356] DLSS off (game TAA)
+[  170.953 t22356] Status: DLSS off, 3388 DLSS frames (+322), 1 game-TAA frames (+0), 39 stale jitter, 3360 upscaled, final pass 1280x720 -> 2560x1440 HDR, 0 camera-cut resets, 3389 frames without TAA constants, 57928 final passes, 24172520 KB constants mirrored; newest view 1280x720 jitter z 0.000603 0.000973
+[  173.451 t22356] DLSS on
+[  180.957 t22356] Status: DLSS on, 3915 DLSS frames (+527), 1 game-TAA frames (+0), 41 stale jitter, 3887 upscaled, final pass 1280x720 -> 2560x1440 HDR, 0 camera-cut resets, 3916 frames without TAA constants, 58630 final passes, 26834576 KB constants mirrored; newest view 640x360 jitter z 0.000000 0.000000
+[  190.982 t22356] Status: DLSS on, 4555 DLSS frames (+640), 1 game-TAA frames (+0), 78 stale jitter, 4527 upscaled, final pass 1280x720 -> 2560x1440 HDR, 0 camera-cut resets, 4556 frames without TAA constants, 59270 final passes, 29196924 KB constants mirrored; newest view 1280x720 jitter z 0.000201 0.000869
+[  197.456 t11948] Game TAA used: final pass sizes changed
+[  197.693 t11948] NGX: [2026-12-29 01:37:46] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x0000000251B0BCA0
+[  197.693 t11948] NGX: [2026-12-29 01:37:46] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x000000023ADE15A0
+[  197.693 t11948] NGX: [2026-12-29 01:37:46] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x0000000251B0D560
+[  197.693 t11948] NGX: [2026-12-29 01:37:46] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x0000000251B0CFE0
+[  197.693 t11948] NGX: [2026-12-29 01:37:46] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x0000000251B0DAE0
+[  197.693 t11948] NGX: [2026-12-29 01:37:46] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x0000000251B0CD20
+[  197.693 t11948] NGX: [2026-12-29 01:37:46] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x0000000251B0E5E0
+[  197.764 t11948] NGX: [2026-12-29 01:37:46] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x0000000251B0C4E0
+[  197.808 t11948] NGX: [2026-12-29 01:37:46] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x000000023ADDF1E0
+[  197.808 t11948] NGX: [2026-12-29 01:37:46] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x000000023ADDF760
+[  197.808 t11948] NGX: [2026-12-29 01:37:46] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x000000023ADDFA20
+[  197.808 t11948] NGX: [2026-12-29 01:37:46] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x0000000251B0D2A0
+[  200.993 t22356] Status: DLSS on, 4994 DLSS frames (+439), 2 game-TAA frames (+1), 148 stale jitter, 4859 upscaled, final pass 640x360 -> 1280x720 SDR, 0 camera-cut resets, 4996 frames without TAA constants, 59710 final passes, 30781700 KB constants mirrored; newest view 320x180 jitter z -0.000827 0.002507
+[  211.001 t22356] Status: DLSS on, 5526 DLSS frames (+532), 2 game-TAA frames (+0), 168 stale jitter, 4859 upscaled, final pass 640x360 -> 1280x720 SDR, 0 camera-cut resets, 5528 frames without TAA constants, 60242 final passes, 32757712 KB constants mirrored; newest view 3120x3120 jitter z 0.000000 0.000000
+[  220.021 t11948] NGX: [2026-12-29 01:38:09] [NVSDK_NGX_CreateFeature_Validate:762] app id is 141959980 
+[  220.022 t11948] NGX: [2026-12-29 01:38:09] [tid:11948][NgxRayReconstruction::FillCreationParams::<lambda_5bd36971463f469fd81574f74f368df1>::operator ():1733] Info: (DLAA) Using Default Overriden Preset Preset_D
+[  220.022 t11948] NGX: [2026-12-29 01:38:09] [tid:11948][NgxRayReconstruction::FillCreationParams::<lambda_5bd36971463f469fd81574f74f368df1>::operator ():1733] Info: (Quality) Using Default Overriden Preset Preset_D
+[  220.022 t11948] NGX: [2026-12-29 01:38:09] [tid:11948][NgxRayReconstruction::FillCreationParams::<lambda_5bd36971463f469fd81574f74f368df1>::operator ():1733] Info: (Balanced) Using Default Overriden Preset Preset_D
+[  220.022 t11948] NGX: [2026-12-29 01:38:09] [tid:11948][NgxRayReconstruction::FillCreationParams::<lambda_5bd36971463f469fd81574f74f368df1>::operator ():1733] Info: (Perf) Using Default Overriden Preset Preset_D
+[  220.022 t11948] NGX: [2026-12-29 01:38:09] [tid:11948][NgxRayReconstruction::FillCreationParams::<lambda_5bd36971463f469fd81574f74f368df1>::operator ():1733] Info: (UltraPerf) Using Default Overriden Preset Preset_D
+[  220.022 t11948] NGX: [2026-12-29 01:38:09] [tid:11948][NgxRayReconstruction::FillCreationParams::<lambda_5bd36971463f469fd81574f74f368df1>::operator ():1733] Info: (UltraQuality) Using Default Overriden Preset Preset_D
+[  220.022 t11948] NGX: [2026-12-29 01:38:09] [tid:11948][NgxDltss::FillCreationParams::<lambda_cef418e50ae0bb979313c68b3f92b7fd>::operator ():2763] Info: (DLAA) Using App hint Preset K
+[  220.022 t11948] NGX: [2026-12-29 01:38:09] [tid:11948][NgxDltss::FillCreationParams::<lambda_cef418e50ae0bb979313c68b3f92b7fd>::operator ():2763] Info: (Quality) Using App hint Preset K
+[  220.022 t11948] NGX: [2026-12-29 01:38:09] [tid:11948][NgxDltss::FillCreationParams::<lambda_cef418e50ae0bb979313c68b3f92b7fd>::operator ():2763] Info: (Balanced) Using App hint Preset K
+[  220.022 t11948] NGX: [2026-12-29 01:38:09] [tid:11948][NgxDltss::FillCreationParams::<lambda_cef418e50ae0bb979313c68b3f92b7fd>::operator ():2763] Info: (Perf) Using App hint Preset K
+[  220.022 t11948] NGX: [2026-12-29 01:38:09] [tid:11948][NgxDltss::FillCreationParams::<lambda_cef418e50ae0bb979313c68b3f92b7fd>::operator ():2763] Info: (UltraPerf) Using App hint Preset K
+[  220.022 t11948] NGX: [2026-12-29 01:38:09] [tid:11948][NgxDltss::FillCreationParams::<lambda_cef418e50ae0bb979313c68b3f92b7fd>::operator ():2753] Info: (UltraQuality) App hint Preset Unspecified or Overridden, using title default Preset K
+[  220.023 t11948] NGX: [2026-12-29 01:38:09] [tid:11948][PaddedWindowNetwork::CreatePaddedWindowNetwork:399] Container0Tensor: 6 MiB allocated
+[  220.023 t11948] NGX: [2026-12-29 01:38:09] [tid:11948][PaddedWindowNetwork::CreatePaddedWindowNetwork:403] Container1Tensor: 7 MiB aliased
+[  220.023 t11948] NGX: [2026-12-29 01:38:09] [tid:11948][PaddedWindowNetwork::CreatePaddedWindowNetwork:407] Container2Tensor: 5 MiB aliased
+[  220.091 t11948] DLSS feature 1280x720 -> 1280x720 (DLAA, preset 11, flags 4B) -> 00000001
+[  220.092 t11948] NGX: [2026-12-29 01:38:09] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x00000001A86BCEE0
+[  220.162 t11948] NGX: [2026-12-29 01:38:09] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x0000000251B0DAE0
+[  220.194 t11948] NGX: [2026-12-29 01:38:09] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x00000002834758E0
+[  220.194 t11948] NGX: [2026-12-29 01:38:09] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x00000002834766A0
+[  220.229 t11948] NGX: [2026-12-29 01:38:09] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x0000000283452DE0
+[  220.229 t11948] NGX: [2026-12-29 01:38:09] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x00000002834763E0
+[  220.229 t11948] NGX: [2026-12-29 01:38:09] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x0000000283474860
+[  220.229 t11948] NGX: [2026-12-29 01:38:09] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x0000000283451520
+[  220.229 t11948] NGX: [2026-12-29 01:38:09] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x0000000283474B20
+[  220.229 t11948] NGX: [2026-12-29 01:38:09] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x0000000283476960
+[  220.229 t11948] NGX: [2026-12-29 01:38:09] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x0000000258A7D360
+[  220.229 t11948] NGX: [2026-12-29 01:38:09] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x0000000258A7E960
+[  220.265 t11948] NGX: [2026-12-29 01:38:09] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x0000000281435520
+[  220.265 t11948] NGX: [2026-12-29 01:38:09] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x0000000258A7C020
+[  220.265 t11948] NGX: [2026-12-29 01:38:09] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x0000000283472FA0
+[  220.265 t11948] NGX: [2026-12-29 01:38:09] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x0000000283475360
+[  220.265 t11948] NGX: [2026-12-29 01:38:09] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x00000002834750A0
+[  220.265 t11948] NGX: [2026-12-29 01:38:09] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x00000001A86BC3E0
+[  220.265 t11948] NGX: [2026-12-29 01:38:09] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x00000001A86BDCA0
+[  220.296 t11948] NGX: [2026-12-29 01:38:09] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x00000001A86BD460
+[  220.296 t11948] NGX: [2026-12-29 01:38:09] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x00000001A86BCC20
+[  220.296 t11948] NGX: [2026-12-29 01:38:09] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x00000002814378E0
+[  220.296 t11948] NGX: [2026-12-29 01:38:09] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x00000001A86BD1A0
+[  220.296 t11948] NGX: [2026-12-29 01:38:09] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x00000001A86BC6A0
+[  220.296 t11948] NGX: [2026-12-29 01:38:09] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x00000001A86BD9E0
+[  220.296 t11948] NGX: [2026-12-29 01:38:09] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x0000000281437BA0
+[  220.356 t11948] NGX: [2026-12-29 01:38:09] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x00000002834525A0
+[  220.356 t11948] NGX: [2026-12-29 01:38:09] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x0000000283475BA0
+[  220.357 t11948] NGX: [2026-12-29 01:38:09] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x0000000258A7F1A0
+[  220.357 t11948] NGX: [2026-12-29 01:38:09] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x00000002834745A0
+[  220.357 t11948] NGX: [2026-12-29 01:38:09] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x00000002834522E0
+[  220.394 t11948] NGX: [2026-12-29 01:38:09] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x0000000283474DE0
+[  220.394 t11948] NGX: [2026-12-29 01:38:09] [tid:11948][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x0000000283475E60
+[  221.021 t22356] Status: DLSS on, 5937 DLSS frames (+411), 2 game-TAA frames (+0), 204 stale jitter, 4886 upscaled, final pass 1280x720 -> 2560x1440 HDR, 0 camera-cut resets, 5939 frames without TAA constants, 60653 final passes, 34297964 KB constants mirrored; newest view 3120x3120 jitter z 0.000000 0.000000
+[  231.034 t22356] Status: DLSS on, 6497 DLSS frames (+560), 2 game-TAA frames (+0), 219 stale jitter, 5446 upscaled, final pass 1280x720 -> 2560x1440 HDR, 0 camera-cut resets, 6499 frames without TAA constants, 61213 final passes, 36467288 KB constants mirrored; newest view 1280x720 jitter z 0.000000 0.000000
+[  241.058 t22356] Status: DLSS on, 7097 DLSS frames (+600), 2 game-TAA frames (+0), 246 stale jitter, 6046 upscaled, final pass 1280x720 -> 2560x1440 HDR, 0 camera-cut resets, 7099 frames without TAA constants, 61813 final passes, 38703160 KB constants mirrored; newest view 1280x720 jitter z 0.000000 0.000000
+[  251.071 t22356] Status: DLSS on, 7685 DLSS frames (+588), 2 game-TAA frames (+0), 256 stale jitter, 6634 upscaled, final pass 1280x720 -> 2560x1440 HDR, 0 camera-cut resets, 7688 frames without TAA constants, 62401 final passes, 40777588 KB constants mirrored; newest view 640x360 jitter z 0.000372 -0.000869
+[  261.085 t22356] Status: DLSS on, 8366 DLSS frames (+681), 2 game-TAA frames (+0), 259 stale jitter, 7315 upscaled, final pass 1280x720 -> 2560x1440 HDR, 0 camera-cut resets, 8368 frames without TAA constants, 63082 final passes, 43138168 KB constants mirrored; newest view 1280x720 jitter z 0.000000 0.000000
+[  271.098 t22356] Status: DLSS on, 9013 DLSS frames (+647), 2 game-TAA frames (+0), 345 stale jitter, 7962 upscaled, final pass 1280x720 -> 2560x1440 HDR, 0 camera-cut resets, 9015 frames without TAA constants, 63729 final passes, 45419988 KB constants mirrored; newest view 640x360 jitter z 0.000000 0.000000
+[  281.100 t22356] Status: DLSS on, 9676 DLSS frames (+663), 2 game-TAA frames (+0), 442 stale jitter, 8625 upscaled, final pass 1280x720 -> 2560x1440 HDR, 0 camera-cut resets, 9678 frames without TAA constants, 64392 final passes, 47775336 KB constants mirrored; newest view 640x360 jitter z 0.000000 0.000000
+[  291.124 t22356] Status: DLSS on, 10307 DLSS frames (+631), 2 game-TAA frames (+0), 539 stale jitter, 9256 upscaled, final pass 1280x720 -> 2560x1440 HDR, 0 camera-cut resets, 10309 frames without TAA constants, 65023 final passes, 50013816 KB constants mirrored; newest view 640x360 jitter z 0.000000 0.000000
+[  301.132 t22356] Status: DLSS on, 10951 DLSS frames (+644), 2 game-TAA frames (+0), 632 stale jitter, 9900 upscaled, final pass 1280x720 -> 2560x1440 HDR, 0 camera-cut resets, 10953 frames without TAA constants, 65667 final passes, 52290348 KB constants mirrored; newest view 3120x3120 jitter z 0.000000 0.000000
+[  311.148 t22356] Status: DLSS on, 11600 DLSS frames (+649), 2 game-TAA frames (+0), 723 stale jitter, 10549 upscaled, final pass 1280x720 -> 2560x1440 HDR, 0 camera-cut resets, 11602 frames without TAA constants, 66316 final passes, 54590428 KB constants mirrored; newest view 640x360 jitter z 0.000000 0.000000
+[  321.150 t22356] Status: DLSS on, 12203 DLSS frames (+603), 2 game-TAA frames (+0), 729 stale jitter, 11152 upscaled, final pass 1280x720 -> 2560x1440 HDR, 0 camera-cut resets, 12205 frames without TAA constants, 66919 final passes, 56739088 KB constants mirrored; newest view 1280x720 jitter z 0.000000 0.000000
+[  331.158 t22356] Status: DLSS on, 12849 DLSS frames (+646), 2 game-TAA frames (+0), 729 stale jitter, 11798 upscaled, final pass 1280x720 -> 2560x1440 HDR, 0 camera-cut resets, 12851 frames without TAA constants, 67565 final passes, 59027556 KB constants mirrored; newest view 3120x3120 jitter z 0.000000 0.000000
+[  341.164 t22356] Status: DLSS on, 13514 DLSS frames (+665), 2 game-TAA frames (+0), 729 stale jitter, 12463 upscaled, final pass 1280x720 -> 2560x1440 HDR, 0 camera-cut resets, 13516 frames without TAA constants, 68230 final passes, 61382036 KB constants mirrored; newest view 1280x720 jitter z 0.000206 0.000127
+[  351.179 t22356] Status: DLSS on, 14172 DLSS frames (+658), 2 game-TAA frames (+0), 729 stale jitter, 13121 upscaled, final pass 1280x720 -> 2560x1440 HDR, 0 camera-cut resets, 14174 frames without TAA constants, 68888 final passes, 63643672 KB constants mirrored; newest view 3120x3120 jitter z 0.000000 0.000000
+[  361.188 t22356] Status: DLSS on, 14847 DLSS frames (+675), 2 game-TAA frames (+0), 729 stale jitter, 13796 upscaled, final pass 1280x720 -> 2560x1440 HDR, 0 camera-cut resets, 14849 frames without TAA constants, 69563 final passes, 65972200 KB constants mirrored; newest view 1280x720 jitter z 0.000000 0.000000
+[  371.199 t22356] Status: DLSS on, 15509 DLSS frames (+662), 2 game-TAA frames (+0), 729 stale jitter, 14458 upscaled, final pass 1280x720 -> 2560x1440 HDR, 0 camera-cut resets, 15511 frames without TAA constants, 70225 final passes, 68260264 KB constants mirrored; newest view 1280x720 jitter z 0.000000 0.000000
+[  381.212 t22356] Status: DLSS on, 16126 DLSS frames (+617), 2 game-TAA frames (+0), 729 stale jitter, 15075 upscaled, final pass 1280x720 -> 2560x1440 HDR, 0 camera-cut resets, 16128 frames without TAA constants, 70842 final passes, 70389580 KB constants mirrored; newest view 1280x720 jitter z -0.000406 -0.000453
+[  391.216 t22356] Status: DLSS on, 16753 DLSS frames (+627), 2 game-TAA frames (+0), 729 stale jitter, 15702 upscaled, final pass 1280x720 -> 2560x1440 HDR, 0 camera-cut resets, 16755 frames without TAA constants, 71469 final passes, 72543116 KB constants mirrored; newest view 1280x720 jitter z 0.000000 0.000000
+[  401.221 t22356] Status: DLSS on, 17379 DLSS frames (+626), 2 game-TAA frames (+0), 729 stale jitter, 16328 upscaled, final pass 1280x720 -> 2560x1440 HDR, 0 camera-cut resets, 17381 frames without TAA constants, 72095 final passes, 74696376 KB constants mirrored; newest view 1280x720 jitter z 0.000000 0.000000
+[  411.232 t22356] Status: DLSS on, 18016 DLSS frames (+637), 2 game-TAA frames (+0), 729 stale jitter, 16965 upscaled, final pass 1280x720 -> 2560x1440 HDR, 0 camera-cut resets, 18018 frames without TAA constants, 72732 final passes, 76894176 KB constants mirrored; newest view 1280x720 jitter z 0.000000 0.000000
+[  421.251 t22356] Status: DLSS on, 18677 DLSS frames (+661), 2 game-TAA frames (+0), 729 stale jitter, 17626 upscaled, final pass 1280x720 -> 2560x1440 HDR, 0 camera-cut resets, 18679 frames without TAA constants, 73393 final passes, 79181256 KB constants mirrored; newest view 1280x720 jitter z 0.000000 0.000000
+[  431.254 t22356] Status: DLSS on, 19287 DLSS frames (+610), 2 game-TAA frames (+0), 729 stale jitter, 18236 upscaled, final pass 1280x720 -> 2560x1440 HDR, 0 camera-cut resets, 19289 frames without TAA constants, 74003 final passes, 81278780 KB constants mirrored; newest view 1280x720 jitter z -0.000536 0.000248
+[  441.274 t22356] Status: DLSS on, 19897 DLSS frames (+610), 2 game-TAA frames (+0), 729 stale jitter, 18846 upscaled, final pass 1280x720 -> 2560x1440 HDR, 0 camera-cut resets, 19899 frames without TAA constants, 74613 final passes, 83385336 KB constants mirrored; newest view 3120x3120 jitter z 0.000000 0.000000
+[  451.285 t22356] Status: DLSS on, 20435 DLSS frames (+538), 2 game-TAA frames (+0), 729 stale jitter, 19384 upscaled, final pass 1280x720 -> 2560x1440 HDR, 0 camera-cut resets, 20437 frames without TAA constants, 75151 final passes, 85237960 KB constants mirrored; newest view 3120x3120 jitter z 0.000000 0.000000
+[  461.290 t22356] Status: DLSS on, 21080 DLSS frames (+645), 2 game-TAA frames (+0), 768 stale jitter, 20029 upscaled, final pass 1280x720 -> 2560x1440 HDR, 0 camera-cut resets, 21082 frames without TAA constants, 75796 final passes, 87464276 KB constants mirrored; newest view 1280x720 jitter z -0.000143 -0.001196
+[  471.308 t22356] Status: DLSS on, 21730 DLSS frames (+650), 2 game-TAA frames (+0), 865 stale jitter, 20679 upscaled, final pass 1280x720 -> 2560x1440 HDR, 0 camera-cut resets, 21732 frames without TAA constants, 76446 final passes, 89700120 KB constants mirrored; newest view 3120x3120 jitter z 0.000000 0.000000
+[  481.318 t22356] Status: DLSS on, 22364 DLSS frames (+634), 2 game-TAA frames (+0), 970 stale jitter, 21313 upscaled, final pass 1280x720 -> 2560x1440 HDR, 0 camera-cut resets, 22366 frames without TAA constants, 77080 final passes, 91873736 KB constants mirrored; newest view 640x360 jitter z 0.000000 0.000000
+[  491.322 t22356] Status: DLSS on, 23041 DLSS frames (+677), 2 game-TAA frames (+0), 1086 stale jitter, 21990 upscaled, final pass 1280x720 -> 2560x1440 HDR, 0 camera-cut resets, 23043 frames without TAA constants, 77757 final passes, 94199116 KB constants mirrored; newest view 1280x720 jitter z 0.000763 0.000983
+[  501.339 t22356] Status: DLSS on, 23740 DLSS frames (+699), 2 game-TAA frames (+0), 1174 stale jitter, 22689 upscaled, final pass 1280x720 -> 2560x1440 HDR, 0 camera-cut resets, 23743 frames without TAA constants, 78456 final passes, 96598808 KB constants mirrored; newest view 640x360 jitter z 0.000000 0.000000
+[  511.347 t22356] Status: DLSS on, 24429 DLSS frames (+689), 2 game-TAA frames (+0), 1268 stale jitter, 23378 upscaled, final pass 1280x720 -> 2560x1440 HDR, 0 camera-cut resets, 24431 frames without TAA constants, 79145 final passes, 98969644 KB constants mirrored; newest view 1280x720 jitter z -0.000267 -0.001364
+[  521.360 t22356] Status: DLSS on, 25138 DLSS frames (+709), 2 game-TAA frames (+0), 1370 stale jitter, 24087 upscaled, final pass 1280x720 -> 2560x1440 HDR, 0 camera-cut resets, 25140 frames without TAA constants, 79854 final passes, 101406548 KB constants mirrored; newest view 640x360 jitter z 0.000000 0.000000
+[  531.363 t22356] Status: DLSS on, 25824 DLSS frames (+686), 2 game-TAA frames (+0), 1467 stale jitter, 24773 upscaled, final pass 1280x720 -> 2560x1440 HDR, 0 camera-cut resets, 25826 frames without TAA constants, 80540 final passes, 103762220 KB constants mirrored; newest view 640x360 jitter z 0.000000 0.000000
+[  541.370 t22356] Status: DLSS on, 26410 DLSS frames (+586), 2 game-TAA frames (+0), 1501 stale jitter, 25359 upscaled, final pass 1280x720 -> 2560x1440 HDR, 0 camera-cut resets, 26412 frames without TAA constants, 83665 final passes, 105224632 KB constants mirrored; newest view 640x360 jitter z 0.000000 0.000000
+[  551.373 t22356] Status: DLSS on, 26410 DLSS frames (+0), 2 game-TAA frames (+0), 1501 stale jitter, 25359 upscaled, final pass 1280x720 -> 2560x1440 HDR, 0 camera-cut resets, 26412 frames without TAA constants, 95675 final passes, 105416784 KB constants mirrored; newest view 640x360 jitter z 0.000000 0.000000
+[  561.391 t22356] Status: DLSS on, 26410 DLSS frames (+0), 2 game-TAA frames (+0), 1501 stale jitter, 25359 upscaled, final pass 1280x720 -> 2560x1440 HDR, 0 camera-cut resets, 26412 frames without TAA constants, 102476 final passes, 106671076 KB constants mirrored; newest view 1280x720 jitter z 0.000000 0.000000
+[  571.403 t22356] Status: DLSS on, 26410 DLSS frames (+0), 2 game-TAA frames (+0), 1501 stale jitter, 25359 upscaled, final pass 640x360 -> 1280x720 SDR, 0 camera-cut resets, 26412 frames without TAA constants, 104204 final passes, 107881536 KB constants mirrored; newest view 640x360 jitter z 0.000000 0.000000

@@ -1,7 +1,7 @@
-[2026-12-29 01:14:09] [util::setLogFilename:284] Logging to requested file (E:\Github Projects\nsheat_dlssmod\.scratch\modtest\NFSHeatDLSS\/nvsdk_ngx.log) enabled successfully
-[2026-12-29 01:14:09] [NGXSafeInitializeLog:150] App logging hooks successfully initialized
-[2026-12-29 01:14:09] [NGXLoadLibrary:332] error: failed to load NGXCore: 126 (E:\Github Projects\nsheat_dlssmod\.scratch\modtest\_nvngx.dll)
-[2026-12-29 01:14:09] [NGXLoadLibrary:332] error: failed to load NGXCore: 126 (E:\Github Projects\nsheat_dlssmod\.scratch\modtest\nvngx.dll)
-[2026-12-29 01:14:09] [NGXGetPathUsingQAI:153] Attempting to read from Parameters\NGXCore\NGXPath
-[2026-12-29 01:14:09] [NGXGetPathUsingQAI:177] Path to driverStore found using QAI: C:\WINDOWS\System32\DriverStore\FileRepository\nvaci.inf_amd64_2a89b93dbc79e3df
-[2026-12-29 01:14:09] [NGXLoadCoreLibrary:285] Loading C:\WINDOWS\System32\DriverStore\FileRepository\nvaci.inf_amd64_2a89b93dbc79e3df\_nvngx.dll succeeded
+[2026-12-29 01:56:25] [util::setLogFilename:284] Logging to requested file (E:\Github Projects\nsheat_dlssmod\.scratch\modtest\NFSHeatDLSS\/nvsdk_ngx.log) enabled successfully
+[2026-12-29 01:56:25] [NGXSafeInitializeLog:150] App logging hooks successfully initialized
+[2026-12-29 01:56:25] [NGXLoadLibrary:332] error: failed to load NGXCore: 126 (E:\Github Projects\nsheat_dlssmod\.scratch\modtest\_nvngx.dll)
+[2026-12-29 01:56:25] [NGXLoadLibrary:332] error: failed to load NGXCore: 126 (E:\Github Projects\nsheat_dlssmod\.scratch\modtest\nvngx.dll)
+[2026-12-29 01:56:25] [NGXGetPathUsingQAI:153] Attempting to read from Parameters\NGXCore\NGXPath
+[2026-12-29 01:56:25] [NGXGetPathUsingQAI:177] Path to driverStore found using QAI: C:\WINDOWS\System32\DriverStore\FileRepository\nvaci.inf_amd64_2a89b93dbc79e3df
+[2026-12-29 01:56:25] [NGXLoadCoreLibrary:285] Loading C:\WINDOWS\System32\DriverStore\FileRepository\nvaci.inf_amd64_2a89b93dbc79e3df\_nvngx.dll succeeded

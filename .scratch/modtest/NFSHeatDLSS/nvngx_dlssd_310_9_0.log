@@ -1,14 +1,14 @@
-[2026-12-29 01:14:17] [tid:20784][util::setLogFilename:284] Logging to requested file (E:\Github Projects\nsheat_dlssmod\.scratch\modtest\NFSHeatDLSS\//nvngx_dlssd_310_9_0.log) enabled successfully
-[2026-12-29 01:14:17] [tid:20784][NGXInitLog:208] App logging hooks successfully initialized
-[2026-12-29 01:14:17] [tid:20784][NGXInitLog:214] Build v310.9.0 CL 38768904
-[2026-12-29 01:14:17] [tid:20784][NGXInitLog:216] Built with APP_NAME = ngx_driver_builtin
-[2026-12-29 01:14:17] [tid:20784][NGXInitLog:226] Loaded from path "C:\WINDOWS\System32\DriverStore\FileRepository\nvaci.inf_amd64_2a89b93dbc79e3df\ngx-builtins/nvngx_dlssd.dll" by NeedForSpeedHeatModTest.exe
-[2026-12-29 01:14:17] [tid:20784][NGXCubinD3D11::Init:223] Enabling texmode_raw
-[2026-12-29 01:14:17] [tid:20784][NGXCubinD3D11::Init:227] ID3D11Device::GetCreationFlags() = 0x80
-[2026-12-29 01:14:17] [tid:20784][NGXCubinKernelMap::InitCubins:42] Loading NGXCubin kernels
-[2026-12-29 01:14:17] [tid:20784][NGXCubinGeneric::SetGPUArch:413] SetGPUArch:: Gpu count = 1, luid: 0x158ad
-[2026-12-29 01:14:17] [tid:20784][NGXCubinGeneric::SetGPUArch:473] m_gpuArch = 0x170
-[2026-12-29 01:14:17] [tid:20784][NGXCubinGeneric::genericPostInit:164] Fast UAV clear: supported
-[2026-12-29 01:14:17] [tid:20784][DLSSCubinKernelMap::InitCubins:208] Setting DLSS Base Cubins for standalone RR
-[2026-12-29 01:14:17] [tid:20784][DldnCubinKernelMap::InitCubins:156] Setting DLDN Engine Pre / Post Cubins
-[2026-12-29 01:14:17] [tid:20784][DldnCubinKernelMap::InitCubins:188] Setting DLDN Engine Pre / Post Cubins
+[2026-12-29 01:56:30] [tid:40368][util::setLogFilename:284] Logging to requested file (E:\Github Projects\nsheat_dlssmod\.scratch\modtest\NFSHeatDLSS\//nvngx_dlssd_310_9_0.log) enabled successfully
+[2026-12-29 01:56:30] [tid:40368][NGXInitLog:208] App logging hooks successfully initialized
+[2026-12-29 01:56:30] [tid:40368][NGXInitLog:214] Build v310.9.0 CL 38768904
+[2026-12-29 01:56:30] [tid:40368][NGXInitLog:216] Built with APP_NAME = ngx_driver_builtin
+[2026-12-29 01:56:30] [tid:40368][NGXInitLog:226] Loaded from path "C:\WINDOWS\System32\DriverStore\FileRepository\nvaci.inf_amd64_2a89b93dbc79e3df\ngx-builtins/nvngx_dlssd.dll" by NeedForSpeedHeatUpTest.exe
+[2026-12-29 01:56:30] [tid:40368][NGXCubinD3D11::Init:223] Enabling texmode_raw
+[2026-12-29 01:56:30] [tid:40368][NGXCubinD3D11::Init:227] ID3D11Device::GetCreationFlags() = 0x80
+[2026-12-29 01:56:30] [tid:40368][NGXCubinKernelMap::InitCubins:42] Loading NGXCubin kernels
+[2026-12-29 01:56:30] [tid:40368][NGXCubinGeneric::SetGPUArch:413] SetGPUArch:: Gpu count = 1, luid: 0x158ad
+[2026-12-29 01:56:30] [tid:40368][NGXCubinGeneric::SetGPUArch:473] m_gpuArch = 0x170
+[2026-12-29 01:56:30] [tid:40368][NGXCubinGeneric::genericPostInit:164] Fast UAV clear: supported
+[2026-12-29 01:56:30] [tid:40368][DLSSCubinKernelMap::InitCubins:208] Setting DLSS Base Cubins for standalone RR
+[2026-12-29 01:56:30] [tid:40368][DldnCubinKernelMap::InitCubins:156] Setting DLDN Engine Pre / Post Cubins
+[2026-12-29 01:56:30] [tid:40368][DldnCubinKernelMap::InitCubins:188] Setting DLDN Engine Pre / Post Cubins
