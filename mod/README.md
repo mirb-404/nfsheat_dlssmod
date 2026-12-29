@@ -52,12 +52,11 @@ it lets the game's TAA run for that frame and logs why.
 
 ## Build
 
-`build.bat` (MSVC x64, Windows SDK `fxc`, DLSS SDK at `%DLSS_SDK%`, default `D:\GRB-DLSS-Dev\sdk`).
+`build.bat` (MSVC x64, Windows SDK `fxc`, NVIDIA DLSS SDK in the folder named by `%DLSS_SDK%`).
 
 ## Credits
 
-Menu font atlas (`src\font.h`) from GRB-DLSS by Umair Bin Mohammad (MIT); glyphs from DejaVu Sans Mono
-(Bitstream Vera license).
+By mirb-404. Sources used are listed under "Credits and references" in the main `README.md`.
 
 ## How it works
 

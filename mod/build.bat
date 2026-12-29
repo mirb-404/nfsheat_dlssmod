@@ -1,8 +1,11 @@
 @echo off
 rem Builds out\dinput8.dll and out\version.dll (same mod, two proxy names) with MSVC x64.
-rem Needs the DLSS SDK (include + lib): set DLSS_SDK, default D:\GRB-DLSS-Dev\sdk.
+rem Needs NVIDIA's DLSS SDK (include + lib): set DLSS_SDK to its folder first.
 setlocal
-if not defined DLSS_SDK set "DLSS_SDK=D:\GRB-DLSS-Dev\sdk"
+if not defined DLSS_SDK (
+  echo Set DLSS_SDK to the DLSS SDK folder, e.g. set DLSS_SDK=C:\path\to\DLSS
+  exit /b 1
+)
 if not exist "%DLSS_SDK%\include\nvsdk_ngx.h" (
   echo DLSS SDK not found at %DLSS_SDK%
   exit /b 1

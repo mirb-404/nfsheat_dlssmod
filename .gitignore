@@ -18,3 +18,5 @@ nvngx_dlss*.dll
 *.lib
 .vs/
 .vscode/
+
+release/
