@@ -49,7 +49,8 @@ int main(){
   const UINT OW=2560,OH=1440;
   ID3D11DeviceContext1* c1; c->QueryInterface(__uuidof(ID3D11DeviceContext1),(void**)&c1);
   ID3DBlob* eb; D3DCompile(kEnc,strlen(kEnc),0,0,0,"main","cs_5_0",0,0,&eb,&err); ID3D11ComputeShader* csEnc; d->CreateComputeShader(eb->GetBufferPointer(),eb->GetBufferSize(),0,&csEnc);
-  FILE* fd=fopen("final_hdr.dxbc","rb"); fseek(fd,0,SEEK_END); long fl=ftell(fd); fseek(fd,0,SEEK_SET); char* fb=new char[fl]; fread(fb,1,fl,fd); fclose(fd);
+  bool sdr=getenv("NFS_SDR")!=0; DXGI_FORMAT finFmt=sdr?DXGI_FORMAT_R8G8B8A8_UNORM:DXGI_FORMAT_R16G16B16A16_FLOAT;
+  FILE* fd=fopen(sdr?"final_sdr.dxbc":"final_hdr.dxbc","rb"); fseek(fd,0,SEEK_END); long fl=ftell(fd); fseek(fd,0,SEEK_SET); char* fb=new char[fl]; fread(fb,1,fl,fd); fclose(fd);
   printf("final shader hash %016llx\n",(unsigned long long)Fnv(fb,fl));
   ID3D11ComputeShader* csFin; if(FAILED(d->CreateComputeShader(fb,fl,0,&csFin))){printf("final cs failed\n");return 1;}
   sd.Format=DXGI_FORMAT_R16G16B16A16_FLOAT; ID3D11ShaderResourceView* sOut; d->CreateShaderResourceView(out,&sd,&sOut);
@@ -64,8 +65,8 @@ int main(){
   D3D11_SHADER_RESOURCE_VIEW_DESC l1={DXGI_FORMAT_R16_FLOAT,D3D11_SRV_DIMENSION_TEXTURE1D}; l1.Texture1D.MipLevels=1; ID3D11ShaderResourceView* sLut; d->CreateShaderResourceView(lt,&l1,&sLut);
   auto sbuf=[&](UINT n){D3D11_BUFFER_DESC b={n*8,D3D11_USAGE_DEFAULT,D3D11_BIND_SHADER_RESOURCE,0,D3D11_RESOURCE_MISC_BUFFER_STRUCTURED,8};ID3D11Buffer* bb;d->CreateBuffer(&b,0,&bb);ID3D11ShaderResourceView* v;d->CreateShaderResourceView(bb,0,&v);return v;};
   ID3D11ShaderResourceView *sB5=sbuf(2560),*sB6=sbuf(1440),*sB7=sbuf(40);
-  D3D11_TEXTURE2D_DESC fd2={OW,OH,1,1,DXGI_FORMAT_R16G16B16A16_FLOAT,{1,0},D3D11_USAGE_DEFAULT,D3D11_BIND_UNORDERED_ACCESS|D3D11_BIND_SHADER_RESOURCE}; ID3D11Texture2D* fin; d->CreateTexture2D(&fd2,0,&fin);
-  ud.Format=DXGI_FORMAT_R16G16B16A16_FLOAT; ID3D11UnorderedAccessView* uFin; d->CreateUnorderedAccessView(fin,&ud,&uFin);
+  D3D11_TEXTURE2D_DESC fd2={OW,OH,1,1,finFmt,{1,0},D3D11_USAGE_DEFAULT,D3D11_BIND_UNORDERED_ACCESS|D3D11_BIND_SHADER_RESOURCE}; ID3D11Texture2D* fin; d->CreateTexture2D(&fd2,0,&fin);
+  ud.Format=finFmt; ID3D11UnorderedAccessView* uFin; d->CreateUnorderedAccessView(fin,&ud,&uFin);
   D3D11_SAMPLER_DESC smd={D3D11_FILTER_ANISOTROPIC,D3D11_TEXTURE_ADDRESS_WRAP,D3D11_TEXTURE_ADDRESS_WRAP,D3D11_TEXTURE_ADDRESS_WRAP,0,8,D3D11_COMPARISON_NEVER,{0,0,0,0},0,D3D11_FLOAT32_MAX};
   ID3D11SamplerState* smp; d->CreateSamplerState(&smd,&smp);
   int frames=0; DWORD t0=GetTickCount(); bool snapSent=false, shotSent=false; UINT off=0;
@@ -98,9 +99,11 @@ int main(){
     if(!snapSent && GetTickCount()-t0>12000){FILE* f=fopen("NFSHeatDLSS\\command.txt","wb"); fputs("menu\nstatus\n",f); fclose(f); snapSent=true;}
   }
   // read back output centre pixel: 7.0 = stand-in TAA ran, else DLSS wrote it
-  D3D11_TEXTURE2D_DESC td={OW,OH,1,1,DXGI_FORMAT_R16G16B16A16_FLOAT,{1,0},D3D11_USAGE_STAGING,0,D3D11_CPU_ACCESS_READ}; ID3D11Texture2D* st; d->CreateTexture2D(&td,0,&st);
+  D3D11_TEXTURE2D_DESC td={OW,OH,1,1,finFmt,{1,0},D3D11_USAGE_STAGING,0,D3D11_CPU_ACCESS_READ}; ID3D11Texture2D* st; d->CreateTexture2D(&td,0,&st);
   c->CopyResource(st,fin); D3D11_MAPPED_SUBRESOURCE m; c->Map(st,0,D3D11_MAP_READ,0,&m);
   uint16_t* px=(uint16_t*)((char*)m.pData+(OH/2)*m.RowPitch)+(OW/2)*4; uint16_t* pu=(uint16_t*)((char*)m.pData+30*m.RowPitch)+30*4;
+  if(sdr){ uint8_t* q=(uint8_t*)m.pData+(OH/2)*m.RowPitch+(OW/2)*4; uint8_t* qu=(uint8_t*)m.pData+30*m.RowPitch+30*4;
+    printf("SDR frames %d, final centre %.3f %.3f %.3f (expect ~0.611 0.836 1.0), HUD pixel %.3f %.3f %.3f (expect 1)\n",frames,q[0]/255.,q[1]/255.,q[2]/255.,qu[0]/255.,qu[1]/255.,qu[2]/255.); return 0; }
   printf("frames %d, final centre %.3f %.3f %.3f (DLSS path expect ~0.417 0.833 1.5), HUD pixel %.3f %.3f %.3f\n",frames,Half(px[0]),Half(px[1]),Half(px[2]),Half(pu[0]),Half(pu[1]),Half(pu[2]));
   c->Unmap(st,0); return 0;
 }

@@ -1,232 +1,232 @@
-[2026-12-29 01:56:25] [ngx::util::openLogFileInPath:246] Logging to requested file (E:\Github Projects\nsheat_dlssmod\.scratch\modtest\NFSHeatDLSS\/nvngx.log) enabled successfully
-[2026-12-29 01:56:25] [NGXSafeInitializeLog:139] App logging hooks successfully initialized
-[2026-12-29 01:56:25] [NGXGetPathUsingQAI:512] Path to driverStore found using QAI: C:\WINDOWS\System32\DriverStore\FileRepository\nvaci.inf_amd64_2a89b93dbc79e3df
-[2026-12-29 01:56:25] [NGXGetPath:1046] using path for models: C:\ProgramData\NVIDIA\NGX\models
-[2026-12-29 01:56:25] [NGXGetPath:1046] using path for models: C:\ProgramData\NVIDIA\NGX\models
-[2026-12-29 01:56:25] [ModifyExistingFolderDACL:211] updated access control list for NGX cache (NGX cache should now be usable by all authenticated users)
-[2026-12-29 01:56:25] [NGXCreateModelsFolder:1073] model folder created: C:\ProgramData\NVIDIA\NGX\models
-[2026-12-29 01:56:25] [NGXLoadConfig:1145] [dlss]
-[2026-12-29 01:56:25] [NGXLoadConfig:1151] app_E658702=0.0.0
-[2026-12-29 01:56:25] [NGXLoadConfig:1151] app_E658701=0.0.0
-[2026-12-29 01:56:25] [NGXLoadConfig:1151] app_B9FEB50=1.0.108
-[2026-12-29 01:56:25] [NGXLoadConfig:1151] app_B9FF4BC=1.0.108
-[2026-12-29 01:56:25] [NGXLoadConfig:1151] app_B9FD524=1.0.108
-[2026-12-29 01:56:25] [NGXLoadConfig:1151] app_B9DF510=1.3.106
-[2026-12-29 01:56:25] [NGXLoadConfig:1151] app_B9CB0B8=1.0.108
-[2026-12-29 01:56:25] [NGXLoadConfig:1151] app_B9E26B0=2.1.28
-[2026-12-29 01:56:25] [NGXLoadConfig:1151] app_B9D48D0=1.0.108
-[2026-12-29 01:56:25] [NGXLoadConfig:1151] app_E99B5EC=1.2.109
-[2026-12-29 01:56:25] [NGXLoadConfig:1151] app_B9DFA64=1.0.108
-[2026-12-29 01:56:25] [NGXLoadConfig:1151] app_B9FD6C0=1.0.108
-[2026-12-29 01:56:25] [NGXLoadConfig:1151] app_B9CF688=2.2.15
-[2026-12-29 01:56:25] [NGXLoadConfig:1151] app_B9D6F08=1.0.108
-[2026-12-29 01:56:25] [NGXLoadConfig:1151] app_B9BF564=2.1.201
-[2026-12-29 01:56:25] [NGXLoadConfig:1151] app_B9DB4F4=1.0.108
-[2026-12-29 01:56:25] [NGXLoadConfig:1151] app_B9D2F5C=1.2.110
-[2026-12-29 01:56:25] [NGXLoadConfig:1151] app_B9D7388=1.0.108
-[2026-12-29 01:56:25] [NGXLoadConfig:1151] app_B9F5618=2.1.29
-[2026-12-29 01:56:25] [NGXLoadConfig:1151] app_B9DAE68=1.2.109
-[2026-12-29 01:56:25] [NGXLoadConfig:1151] app_B9D8C54=1.2.109
-[2026-12-29 01:56:25] [NGXLoadConfig:1151] app_B9D3EF0=2.1.28
-[2026-12-29 01:56:25] [NGXLoadConfig:1151] app_B9FACDC=2.1.201
-[2026-12-29 01:56:25] [NGXLoadConfig:1151] app_F7361DC=2.1.28
-[2026-12-29 01:56:25] [NGXLoadConfig:1151] app_B9C3560=2.1.201
-[2026-12-29 01:56:25] [NGXLoadConfig:1151] app_B9B0430=2.1.28
-[2026-12-29 01:56:25] [NGXLoadConfig:1151] app_E658700=310.9.16
-[2026-12-29 01:56:25] [NGXLoadConfig:1145] [dlisp]
-[2026-12-29 01:56:25] [NGXLoadConfig:1151] app_B9CF688=2.1.15
-[2026-12-29 01:56:25] [NGXLoadConfig:1151] app_E99B5EC=1.2.102
-[2026-12-29 01:56:25] [NGXLoadConfig:1151] app_E658703=310.0.0
-[2026-12-29 01:56:25] [NGXLoadConfig:1151] app_B9D8C54=1.2.106
-[2026-12-29 01:56:25] [NGXLoadConfig:1151] app_B9D2F5C=1.2.106
-[2026-12-29 01:56:25] [NGXLoadConfig:1151] app_B9DF510=1.3.101
-[2026-12-29 01:56:25] [NGXLoadConfig:1151] app_B9DAE68=1.2.106
-[2026-12-29 01:56:25] [NGXLoadConfig:1145] [sl_sdk_0]
-[2026-12-29 01:56:25] [NGXLoadConfig:1151] app_E658703=2.14.16
-[2026-12-29 01:56:25] [NGXLoadConfig:1145] [sl_common_0]
-[2026-12-29 01:56:25] [NGXLoadConfig:1151] app_E658703=2.14.16
-[2026-12-29 01:56:25] [NGXLoadConfig:1145] [sl_deepdvc_0]
-[2026-12-29 01:56:25] [NGXLoadConfig:1151] app_E658703=2.14.16
-[2026-12-29 01:56:25] [NGXLoadConfig:1145] [sl_dlss_0]
-[2026-12-29 01:56:25] [NGXLoadConfig:1151] app_E658703=2.14.16
-[2026-12-29 01:56:25] [NGXLoadConfig:1145] [sl_dlss_d_0]
-[2026-12-29 01:56:25] [NGXLoadConfig:1151] app_E658703=2.14.16
-[2026-12-29 01:56:25] [NGXLoadConfig:1145] [sl_dlss_g_0]
-[2026-12-29 01:56:25] [NGXLoadConfig:1151] app_E658703=2.14.16
-[2026-12-29 01:56:25] [NGXLoadConfig:1145] [sl_nis_0]
-[2026-12-29 01:56:25] [NGXLoadConfig:1151] app_E658703=2.14.16
-[2026-12-29 01:56:25] [NGXLoadConfig:1145] [sl_nvperf_0]
-[2026-12-29 01:56:25] [NGXLoadConfig:1151] app_E658703=2.14.16
-[2026-12-29 01:56:25] [NGXLoadConfig:1145] [sl_pcl_0]
-[2026-12-29 01:56:25] [NGXLoadConfig:1151] app_E658703=2.14.16
-[2026-12-29 01:56:25] [NGXLoadConfig:1145] [sl_reflex_0]
-[2026-12-29 01:56:25] [NGXLoadConfig:1151] app_E658703=2.14.16
-[2026-12-29 01:56:25] [NGXLoadConfig:1145] [sl_sdk_override_0]
-[2026-12-29 01:56:25] [NGXLoadConfig:1151] app_E658700=2.14.16
-[2026-12-29 01:56:25] [NGXLoadConfig:1145] [dlss_override]
-[2026-12-29 01:56:25] [NGXLoadConfig:1151] app_E658700=310.9.16
-[2026-12-29 01:56:25] [`anonymous-namespace'::LoadMappingFileData:269] listItem.engineVersion .* listItem.genericCMSId 86aa7b4
-[2026-12-29 01:56:25] [`anonymous-namespace'::LoadMappingFileData:283]  project id 3F9D696D4363312194B0ECB2671E899F cms id B9FBD50
-[2026-12-29 01:56:25] [`anonymous-namespace'::LoadMappingFileData:269] listItem.engineVersion .* listItem.genericCMSId 8618954
-[2026-12-29 01:56:25] [`anonymous-namespace'::LoadMappingFileData:269] listItem.engineVersion .* listItem.genericCMSId b9b05cc
-[2026-12-29 01:56:25] [`anonymous-namespace'::LoadMappingFileData:269] listItem.engineVersion .* listItem.genericCMSId 876232c
-[2026-12-29 01:56:25] [MapProjectId:1879] Found cms id 876232c for engine: custom engineVersion 0.3.1 projectID 8f2c6a1e-3b47-4d59-9e0a-6c1f2b3d4e5a
-[2026-12-29 01:56:25] [NGXDRSInit:182] NvAPI_DRS_FindApplicationByName -166
-[2026-12-29 01:56:25] [NGXInitContext:278] called from module dinput8.dll at E:\Github Projects\nsheat_dlssmod\.scratch\modtest
-[2026-12-29 01:56:25] [NGXLoadConfig:1145] [streamline-ota]
-[2026-12-29 01:56:25] [NGXLoadConfig:1151] app_84D32F0=1
-[2026-12-29 01:56:25] [NGXContextDenyListData::IsFeatureDenied:679] Feature dldenoiser, denial value 0 for Cms ID 876232c
-[2026-12-29 01:56:25] [NGXSecureLoadFeature:1444] Feature dldenoiser failed to load (cmsid 141959980) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dldenoiser\versions\0\files, name: 160_876232C.bin)
-[2026-12-29 01:56:25] [NGXSecureLoadFeature:1444] Feature dldenoiser failed to load (cmsid 241534723) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dldenoiser\versions\0\files, name: 160_E658703.bin)
-[2026-12-29 01:56:25] [NGXReportStatusFeedback:1141] Override shared memory was opened successfully
-[2026-12-29 01:56:25] [NGXReportStatusFeedback:1153] Override shared memory was mapped successfully
-[2026-12-29 01:56:25] [NGXReportStatusFeedback:1182] Override feedback found available slot 0
-[2026-12-29 01:56:25] [NGXContextDenyListData::IsFeatureDenied:679] Feature dlss, denial value 0 for Cms ID 876232c
-[2026-12-29 01:56:26] [NGXSecureLoadFeature:1444] Feature dlss failed to load (cmsid 141959980) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlss\versions\0\files, name: 160_876232C.bin)
-[2026-12-29 01:56:26] [NGXSecureLoadFeature:1444] Feature dlss failed to load (cmsid 241534723) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlss\versions\0\files, name: 160_E658703.bin)
-[2026-12-29 01:56:26] [NGXSecureLoadFeature:1621] app 876232C feature dlss snippet: E:\Github Projects\nsheat_dlssmod\.scratch\modtest\/nvngx_dlss.dll version: 310.9.16
-[2026-12-29 01:56:26] [NGXContextDenyListData::IsFeatureDenied:679] Feature dlinpainting, denial value 0 for Cms ID 876232c
-[2026-12-29 01:56:26] [NGXSecureLoadFeature:1444] Feature dlinpainting failed to load (cmsid 141959980) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlinpainting\versions\0\files, name: 160_876232C.bin)
-[2026-12-29 01:56:26] [NGXSecureLoadFeature:1444] Feature dlinpainting failed to load (cmsid 241534723) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlinpainting\versions\0\files, name: 160_E658703.bin)
-[2026-12-29 01:56:26] [NGXContextDenyListData::IsFeatureDenied:679] Feature dlisr, denial value 0 for Cms ID 876232c
-[2026-12-29 01:56:26] [NGXSecureLoadFeature:1444] Feature dlisr failed to load (cmsid 141959980) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlisr\versions\0\files, name: 160_876232C.bin)
-[2026-12-29 01:56:26] [NGXSecureLoadFeature:1444] Feature dlisr failed to load (cmsid 241534723) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlisr\versions\0\files, name: 160_E658703.bin)
-[2026-12-29 01:56:26] [NGXContextDenyListData::IsFeatureDenied:679] Feature dlslowmo, denial value 0 for Cms ID 876232c
-[2026-12-29 01:56:26] [NGXSecureLoadFeature:1444] Feature dlslowmo failed to load (cmsid 141959980) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlslowmo\versions\0\files, name: 160_876232C.bin)
-[2026-12-29 01:56:26] [NGXSecureLoadFeature:1444] Feature dlslowmo failed to load (cmsid 241534723) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlslowmo\versions\0\files, name: 160_E658703.bin)
-[2026-12-29 01:56:26] [NGXContextDenyListData::IsFeatureDenied:679] Feature dlvsr, denial value 0 for Cms ID 876232c
-[2026-12-29 01:56:26] [NGXSecureLoadFeature:1444] Feature dlvsr failed to load (cmsid 141959980) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlvsr\versions\0\files, name: 160_876232C.bin)
-[2026-12-29 01:56:26] [NGXSecureLoadFeature:1444] Feature dlvsr failed to load (cmsid 241534723) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlvsr\versions\0\files, name: 160_E658703.bin)
-[2026-12-29 01:56:26] [NGXContextDenyListData::IsFeatureDenied:679] Feature dlcolorize, denial value 0 for Cms ID 876232c
-[2026-12-29 01:56:26] [NGXSecureLoadFeature:1444] Feature dlcolorize failed to load (cmsid 141959980) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlcolorize\versions\0\files, name: 160_876232C.bin)
-[2026-12-29 01:56:26] [NGXSecureLoadFeature:1444] Feature dlcolorize failed to load (cmsid 241534723) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlcolorize\versions\0\files, name: 160_E658703.bin)
-[2026-12-29 01:56:26] [NGXContextDenyListData::IsFeatureDenied:679] Feature dlstyletransfer, denial value 0 for Cms ID 876232c
-[2026-12-29 01:56:26] [NGXSecureLoadFeature:1444] Feature dlstyletransfer failed to load (cmsid 141959980) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlstyletransfer\versions\0\files, name: 160_876232C.bin)
-[2026-12-29 01:56:26] [NGXSecureLoadFeature:1444] Feature dlstyletransfer failed to load (cmsid 241534723) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlstyletransfer\versions\0\files, name: 160_E658703.bin)
-[2026-12-29 01:56:26] [NGXContextDenyListData::IsFeatureDenied:679] Feature dlvdenoiser, denial value 0 for Cms ID 876232c
-[2026-12-29 01:56:26] [NGXSecureLoadFeature:1444] Feature dlvdenoiser failed to load (cmsid 141959980) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlvdenoiser\versions\0\files, name: 160_876232C.bin)
-[2026-12-29 01:56:26] [NGXSecureLoadFeature:1444] Feature dlvdenoiser failed to load (cmsid 241534723) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlvdenoiser\versions\0\files, name: 160_E658703.bin)
-[2026-12-29 01:56:26] [NGXContextDenyListData::IsFeatureDenied:679] Feature dlisp, denial value 0 for Cms ID 876232c
-[2026-12-29 01:56:26] [NGXSecureLoadFeature:1444] Feature dlisp failed to load (cmsid 141959980) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlisp\versions\0\files, name: 160_876232C.bin)
-[2026-12-29 01:56:26] [NGXSecureLoadFeature:1435] Found dlisp snippet at C:\ProgramData\NVIDIA\NGX\models\dlisp\versions\20316160\files
-[2026-12-29 01:56:26] [NGXSecureLoadFeature:1621] app 876232C feature dlisp snippet: C:\ProgramData\NVIDIA\NGX\models\dlisp\versions\20316160\files/160_E658703.bin version: 310.0.0
-[2026-12-29 01:56:26] [NGXContextDenyListData::IsFeatureDenied:679] Feature dlresolve, denial value 0 for Cms ID 876232c
-[2026-12-29 01:56:26] [NGXSecureLoadFeature:1444] Feature dlresolve failed to load (cmsid 141959980) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlresolve\versions\0\files, name: 160_876232C.bin)
-[2026-12-29 01:56:26] [NGXSecureLoadFeature:1444] Feature dlresolve failed to load (cmsid 241534723) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlresolve\versions\0\files, name: 160_E658703.bin)
-[2026-12-29 01:56:26] [NGXContextDenyListData::IsFeatureDenied:679] Feature dlssg, denial value 0 for Cms ID 876232c
-[2026-12-29 01:56:27] [NGXSecureLoadFeature:1444] Feature dlssg failed to load (cmsid 141959980) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlssg\versions\0\files, name: 160_876232C.bin)
-[2026-12-29 01:56:27] [NGXSecureLoadFeature:1444] Feature dlssg failed to load (cmsid 241534723) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlssg\versions\0\files, name: 160_E658703.bin)
-[2026-12-29 01:56:27] [NGXValidateSnippetMetaData:1499] error: snippet is using newer GPU arch 190 > 170
-[2026-12-29 01:56:27] [NGXSecureLoadFeature:1493] Found dlssg driver fallback snippet at C:\WINDOWS\System32\DriverStore\FileRepository\nvaci.inf_amd64_2a89b93dbc79e3df
-[2026-12-29 01:56:27] [NGXSecureLoadFeature:1608] Selected feature module (best choice) is disqualified. Feature is not available.
-[2026-12-29 01:56:27] [NGXContextDenyListData::IsFeatureDenied:679] Feature deepdvc, denial value 0 for Cms ID 876232c
-[2026-12-29 01:56:27] [NGXSecureLoadFeature:1444] Feature deepdvc failed to load (cmsid 141959980) from cache (location: C:\ProgramData\NVIDIA\NGX\models\deepdvc\versions\0\files, name: 160_876232C.bin)
-[2026-12-29 01:56:27] [NGXSecureLoadFeature:1444] Feature deepdvc failed to load (cmsid 241534723) from cache (location: C:\ProgramData\NVIDIA\NGX\models\deepdvc\versions\0\files, name: 160_E658703.bin)
-[2026-12-29 01:56:27] [NGXContextDenyListData::IsFeatureDenied:679] Feature dlssd, denial value 0 for Cms ID 876232c
-[2026-12-29 01:56:28] [NGXSecureLoadFeature:1444] Feature dlssd failed to load (cmsid 141959980) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlssd\versions\0\files, name: 160_876232C.bin)
-[2026-12-29 01:56:28] [NGXSecureLoadFeature:1444] Feature dlssd failed to load (cmsid 241534723) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlssd\versions\0\files, name: 160_E658703.bin)
-[2026-12-29 01:56:28] [NGXSecureLoadFeature:1527] Found dlssd driver builtin snippet at C:\WINDOWS\System32\DriverStore\FileRepository\nvaci.inf_amd64_2a89b93dbc79e3df\ngx-builtins
-[2026-12-29 01:56:28] [NGXSecureLoadFeature:1621] app 876232C feature dlssd snippet: C:\WINDOWS\System32\DriverStore\FileRepository\nvaci.inf_amd64_2a89b93dbc79e3df\ngx-builtins/nvngx_dlssd.dll version: 310.9.0
-[2026-12-29 01:56:28] [NGXContextDenyListData::IsFeatureDenied:679] Feature truehdr, denial value 0 for Cms ID 876232c
-[2026-12-29 01:56:28] [NGXSecureLoadFeature:1444] Feature truehdr failed to load (cmsid 141959980) from cache (location: C:\ProgramData\NVIDIA\NGX\models\truehdr\versions\0\files, name: 160_876232C.bin)
-[2026-12-29 01:56:28] [NGXSecureLoadFeature:1444] Feature truehdr failed to load (cmsid 241534723) from cache (location: C:\ProgramData\NVIDIA\NGX\models\truehdr\versions\0\files, name: 160_E658703.bin)
-[2026-12-29 01:56:28] [NGXContextDenyListData::IsFeatureDenied:679] Feature latewarp, denial value 0 for Cms ID 876232c
-[2026-12-29 01:56:28] [NGXSecureLoadFeature:1444] Feature latewarp failed to load (cmsid 141959980) from cache (location: C:\ProgramData\NVIDIA\NGX\models\latewarp\versions\0\files, name: 160_876232C.bin)
-[2026-12-29 01:56:28] [NGXSecureLoadFeature:1444] Feature latewarp failed to load (cmsid 241534723) from cache (location: C:\ProgramData\NVIDIA\NGX\models\latewarp\versions\0\files, name: 160_E658703.bin)
-[2026-12-29 01:56:28] [NGXContextDenyListData::IsFeatureDenied:679] Feature vsr, denial value 0 for Cms ID 876232c
-[2026-12-29 01:56:28] [NGXSecureLoadFeature:1444] Feature vsr failed to load (cmsid 141959980) from cache (location: C:\ProgramData\NVIDIA\NGX\models\vsr\versions\0\files, name: 160_876232C.bin)
-[2026-12-29 01:56:28] [NGXSecureLoadFeature:1444] Feature vsr failed to load (cmsid 241534723) from cache (location: C:\ProgramData\NVIDIA\NGX\models\vsr\versions\0\files, name: 160_E658703.bin)
-[2026-12-29 01:56:28] [NGXContextDenyListData::IsFeatureDenied:679] Feature fgx, denial value 0 for Cms ID 876232c
-[2026-12-29 01:56:28] [NGXSecureLoadFeature:1444] Feature fgx failed to load (cmsid 141959980) from cache (location: C:\ProgramData\NVIDIA\NGX\models\fgx\versions\0\files, name: 160_876232C.bin)
-[2026-12-29 01:56:28] [NGXSecureLoadFeature:1444] F[2026-12-29 01:56:29] [tid:40368][util::setLogFilename:284] Logging to requested file (E:\Github Projects\nsheat_dlssmod\.scratch\modtest\NFSHeatDLSS\//nvngx_dlss_310_9_16.log) enabled successfully
-[2026-12-29 01:56:29] [tid:40368][NGXInitLog:208] App logging hooks successfully initialized
-[2026-12-29 01:56:29] [tid:40368][NGXInitLog:214] Build v310.9.16 CL 38955375
-[2026-12-29 01:56:29] [tid:40368][NGXInitLog:216] Built with APP_NAME = default
-[2026-12-29 01:56:29] [tid:40368][NGXInitLog:226] Loaded from path "E:\Github Projects\nsheat_dlssmod\.scratch\modtest/nvngx_dlss.dll" by NeedForSpeedHeatUpTest.exe
-[2026-12-29 01:56:29] [tid:40368][NGXCubinD3D11::Init:223] Enabling texmode_raw
-[2026-12-29 01:56:29] [tid:40368][NGXCubinD3D11::Init:227] ID3D11Device::GetCreationFlags() = 0x80
-[2026-12-29 01:56:29] [tid:40368][NGXCubinKernelMap::InitCubins:42] Loading NGXCubin kernels
-[2026-12-29 01:56:29] [tid:40368][NGXCubinGeneric::SetGPUArch:413] SetGPUArch:: Gpu count = 1, luid: 0x158ad
-[2026-12-29 01:56:29] [tid:40368][NGXCubinGeneric::SetGPUArch:473] m_gpuArch = 0x170
-[2026-12-29 01:56:29] [tid:40368][NGXCubinGeneric::genericPostInit:164] Fast UAV clear: supported
-[2026-12-29 01:56:29] [tid:40368][DLSSCubinKernelMap::InitCubins:303] Setting DLAA Cubins
-[2026-12-29 01:56:29] [tid:40368][DLSSCubinKernelMap::InitCubins:303] Setting DLSS Debug Cubins
-[2026-12-29 01:56:29] [tid:40368][DLSSCubinKernelMap::InitCubins:303] Setting DLTSS Engine Cubins
-[2026-12-29 01:56:29] [tid:40368][DLSSCubinKernelMap::InitCubins:303] Setting DLTSS NW Cubins
-[2026-12-29 01:56:29] [tid:40368][DLSSCubinKernelMap::InitCubins:303] Setting DLTSS NW E5M3_SKIP Cubins
-[2026-12-29 01:56:29] [tid:40368][DLSSCubinKernelMap::InitCubins:303] Setting DLTSS NW Cubins
-[2026-12-29 01:56:29] [tid:40368][DldnCubinKernelMap::InitCubins:138] Setting DLDN Engine Pre / Post Cubins
-[2026-12-29 01:56:30] [tid:40368][NgxRayReconstruction::FillCreationParams::<lambda_5bd36971463f469fd81574f74f368df1>::operator ():1733] Info: (DLAA) Using Default Overriden Preset Preset_D
-[2026-12-29 01:56:30] [tid:40368][NgxRayReconstruction::FillCreationParams::<lambda_5bd36971463f469fd81574f74f368df1>::operator ():1733] Info: (Quality) Using Default Overriden Preset Preset_D
-[2026-12-29 01:56:30] [tid:40368][NgxRayReconstruction::FillCreationParams::<lambda_5bd36971463f469fd81574f74f368df1>::operator ():1733] Info: (Balanced) Using Default Overriden Preset Preset_D
-[2026-12-29 01:56:30] [tid:40368][NgxRayReconstruction::FillCreationParams::<lambda_5bd36971463f469fd81574f74f368df1>::operator ():1733] Info: (Perf) Using Default Overriden Preset Preset_D
-[2026-12-29 01:56:30] [tid:40368][NgxRayReconstruction::FillCreationParams::<lambda_5bd36971463f469fd81574f74f368df1>::operator ():1733] Info: (UltraPerf) Using Default Overriden Preset Preset_D
-[2026-12-29 01:56:30] [tid:40368][NgxRayReconstruction::FillCreationParams::<lambda_5bd36971463f469fd81574f74f368df1>::operator ():1733] Info: (UltraQuality) Using Default Overriden Preset Preset_D
-[2026-12-29 01:56:30] [tid:40368][NgxDltss::FillCreationParams::<lambda_cef418e50ae0bb979313c68b3f92b7fd>::operator ():2763] Info: (DLAA) Using App hint Preset K
-[2026-12-29 01:56:30] [tid:40368][NgxDltss::FillCreationParams::<lambda_cef418e50ae0bb979313c68b3f92b7fd>::operator ():2763] Info: (Quality) Using App hint Preset K
-[2026-12-29 01:56:30] [tid:40368][NgxDltss::FillCreationParams::<lambda_cef418e50ae0bb979313c68b3f92b7fd>::operator ():2763] Info: (Balanced) Using App hint Preset K
-[2026-12-29 01:56:30] [tid:40368][NgxDltss::FillCreationParams::<lambda_cef418e50ae0bb979313c68b3f92b7fd>::operator ():2763] Info: (Perf) Using App hint Preset K
-[2026-12-29 01:56:30] [tid:40368][NgxDltss::FillCreationParams::<lambda_cef418e50ae0bb979313c68b3f92b7fd>::operator ():2763] Info: (UltraPerf) Using App hint Preset K
-[2026-12-29 01:56:30] [tid:40368][NgxDltss::FillCreationParams::<lambda_cef418e50ae0bb979313c68b3f92b7fd>::operator ():2753] Info: (UltraQuality) App hint Preset Unspecified or Overridden, using title default Preset K
-[2026-12-29 01:56:30] [tid:40368][PaddedWindowNetwork::CreatePaddedWindowNetwork:399] Container0Tensor: 6 MiB allocated
-[2026-12-29 01:56:30] [tid:40368][PaddedWindowNetwork::CreatePaddedWindowNetwork:403] Container1Tensor: 7 MiB aliased
-[2026-12-29 01:56:30] [tid:40368][PaddedWindowNetwork::CreatePaddedWindowNetwork:407] Container2Tensor: 5 MiB aliased
-[2026-12-29 01:56:30] [tid:40368][NgxRayReconstruction::FillCreationParams::<lambda_5bd36971463f469fd81574f74f368df1>::operator ():1733] Info: (DLAA) Using Default Overriden Preset Preset_D
-[2026-12-29 01:56:30] [tid:40368][NgxRayReconstruction::FillCreationParams::<lambda_5bd36971463f469fd81574f74f368df1>::operator ():1733] Info: (Quality) Using Default Overriden Preset Preset_D
-[2026-12-29 01:56:30] [tid:40368][NgxRayReconstruction::FillCreationParams::<lambda_5bd36971463f469fd81574f74f368df1>::operator ():1733] Info: (Balanced) Using Default Overriden Preset Preset_D
-[2026-12-29 01:56:30] [tid:40368][NgxRayReconstruction::FillCreationParams::<lambda_5bd36971463f469fd81574f74f368df1>::operator ():1733] Info: (Perf) Using Default Overriden Preset Preset_D
-[2026-12-29 01:56:30] [tid:40368][NgxRayReconstruction::FillCreationParams::<lambda_5bd36971463f469fd81574f74f368df1>::operator ():1733] Info: (UltraPerf) Using Default Overriden Preset Preset_D
-[2026-12-29 01:56:30] [tid:40368][NgxRayReconstruction::FillCreationParams::<lambda_5bd36971463f469fd81574f74f368df1>::operator ():1733] Info: (UltraQuality) Using Default Overriden Preset Preset_D
-[2026-12-29 01:56:30] [tid:40368][NgxDltss::FillCreationParams::<lambda_cef418e50ae0bb979313c68b3f92b7fd>::operator ():2763] Info: (DLAA) Using App hint Preset K
-[2026-12-29 01:56:30] [tid:40368][NgxDltss::FillCreationParams::<lambda_cef418e50ae0bb979313c68b3f92b7fd>::operator ():2763] Info: (Quality) Using App hint Preset K
-[2026-12-29 01:56:30] [tid:40368][NgxDltss::FillCreationParams::<lambda_cef418e50ae0bb979313c68b3f92b7fd>::operator ():2763] Info: (Balanced) Using App hint Preset K
-[2026-12-29 01:56:30] [tid:40368][NgxDltss::FillCreationParams::<lambda_cef418e50ae0bb979313c68b3f92b7fd>::operator ():2763] Info: (Perf) Using App hint Preset K
-[2026-12-29 01:56:30] [tid:40368][NgxDltss::FillCreationParams::<lambda_cef418e50ae0bb979313c68b3f92b7fd>::operator ():2763] Info: (UltraPerf) Using App hint Preset K
-[2026-12-29 01:56:30] [tid:40368][NgxDltss::FillCreationParams::<lambda_cef418e50ae0bb979313c68b3f92b7fd>::operator ():2753] Info: (UltraQuality) App hint Preset Unspecified or Overridden, using title default Preset K
-[2026-12-29 01:56:30] [tid:40368][PaddedWindowNetwork::CreatePaddedWindowNetwork:399] Container0Tensor: 18 MiB allocated
-[2026-12-29 01:56:30] [tid:40368][PaddedWindowNetwork::CreatePaddedWindowNetwork:403] Container1Tensor: 22 MiB aliased
-[2026-12-29 01:56:30] [tid:40368][PaddedWindowNetwork::CreatePaddedWindowNetwork:407] Container2Tensor: 15 MiB aliased
-[2026-12-29 01:56:30] [tid:40368][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x000002219D11C260
-[2026-12-29 01:56:30] [tid:40368][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x000002219D11DB20
-[2026-12-29 01:56:30] [tid:40368][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x000002219D11C520
-[2026-12-29 01:56:30] [tid:40368][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x000002219D11BA20
-[2026-12-29 01:56:31] [tid:40368][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x000002219C6D9CA0
-[2026-12-29 01:56:31] [tid:40368][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x000002219C6DA4E0
-[2026-12-29 01:56:31] [tid:40368][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x000002219FBFB8A0
-[2026-12-29 01:56:31] [tid:40368][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x000002219C6D99E0
-[2026-12-29 01:56:31] [tid:40368][NGXCufinal shader hash 16466b8cac726454
-frames 259, final centre 0.414 0.832 1.499 (DLSS path expect ~0.417 0.833 1.5), HUD pixel 3.750 3.750 3.750
-[2026-12-29 01:56:30] [tid:40368][util::setLogFilename:284] Logging to requested file (E:\Github Projects\nsheat_dlssmod\.scratch\modtest\NFSHeatDLSS\//nvngx_dlssd_310_9_0.log) enabled successfully
-[2026-12-29 01:56:30] [tid:40368][NGXInitLog:208] App logging hooks successfully initialized
-[2026-12-29 01:56:30] [tid:40368][NGXInitLog:214] Build v310.9.0 CL 38768904
-[2026-12-29 01:56:30] [tid:40368][NGXInitLog:216] Built with APP_NAME = ngx_driver_builtin
-[2026-12-29 01:56:30] [tid:40368][NGXInitLog:226] Loaded from path "C:\WINDOWS\System32\DriverStore\FileRepository\nvaci.inf_amd64_2a89b93dbc79e3df\ngx-builtins/nvngx_dlssd.dll" by NeedForSpeedHeatUpTest.exe
-[2026-12-29 01:56:30] [tid:40368][NGXCubinD3D11::Init:223] Enabling texmode_raw
-[2026-12-29 01:56:30] [tid:40368][NGXCubinD3D11::Init:227] ID3D11Device::GetCreationFlags() = 0x80
-[2026-12-29 01:56:30] [tid:40368][NGXCubinKernelMap::InitCubins:42] Loading NGXCubin kernels
-[2026-12-29 01:56:30] [tid:40368][NGXCubinGeneric::SetGPUArch:413] SetGPUArch:: Gpu count = 1, luid: 0x158ad
-[2026-12-29 01:56:30] [tid:40368][NGXCubinGeneric::SetGPUArch:473] m_gpuArch = 0x170
-[2026-12-29 01:56:30] [tid:40368][NGXCubinGeneric::genericPostInit:164] Fast UAV clear: supported
-[2026-12-29 01:56:30] [tid:40368][DLSSCubinKernelMap::InitCubins:208] Setting DLSS Base Cubins for standalone RR
-[2026-12-29 01:56:30] [tid:40368][DldnCubinKernelMap::InitCubins:156] Setting DLDN Engine Pre / Post Cubins
-[2026-12-29 01:56:30] [tid:40368][DldnCubinKernelMap::InitCubins:188] Setting DLDN Engine Pre / Post Cubins
-binFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x000002219C6DA220
-[2026-12-29 01:56:31] [tid:40368][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x000002219BC70720
-[2026-12-29 01:56:31] [tid:40368][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x000002219C6D9F60
-[2026-12-29 01:56:31] [tid:40368][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x000002219BB06C20
-[2026-12-29 01:56:31] [tid:40368][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x000002219D11D860
-[2026-12-29 01:56:31] [tid:40368][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x000002219BABEAA0
-[2026-12-29 01:56:31] [tid:40368][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x000002219C3C7660
+[2026-12-29 02:43:12] [ngx::util::openLogFileInPath:246] Logging to requested file (E:\Github Projects\nsheat_dlssmod\.scratch\modtest\NFSHeatDLSS\/nvngx.log) enabled successfully
+[2026-12-29 02:43:12] [NGXSafeInitializeLog:139] App logging hooks successfully initialized
+[2026-12-29 02:43:12] [NGXGetPathUsingQAI:512] Path to driverStore found using QAI: C:\WINDOWS\System32\DriverStore\FileRepository\nvaci.inf_amd64_2a89b93dbc79e3df
+[2026-12-29 02:43:12] [NGXGetPath:1046] using path for models: C:\ProgramData\NVIDIA\NGX\models
+[2026-12-29 02:43:12] [NGXGetPath:1046] using path for models: C:\ProgramData\NVIDIA\NGX\models
+[2026-12-29 02:43:12] [ModifyExistingFolderDACL:211] updated access control list for NGX cache (NGX cache should now be usable by all authenticated users)
+[2026-12-29 02:43:12] [NGXCreateModelsFolder:1073] model folder created: C:\ProgramData\NVIDIA\NGX\models
+[2026-12-29 02:43:12] [NGXLoadConfig:1145] [dlss]
+[2026-12-29 02:43:12] [NGXLoadConfig:1151] app_E658702=0.0.0
+[2026-12-29 02:43:12] [NGXLoadConfig:1151] app_E658701=0.0.0
+[2026-12-29 02:43:12] [NGXLoadConfig:1151] app_B9FEB50=1.0.108
+[2026-12-29 02:43:12] [NGXLoadConfig:1151] app_B9FF4BC=1.0.108
+[2026-12-29 02:43:12] [NGXLoadConfig:1151] app_B9FD524=1.0.108
+[2026-12-29 02:43:12] [NGXLoadConfig:1151] app_B9DF510=1.3.106
+[2026-12-29 02:43:12] [NGXLoadConfig:1151] app_B9CB0B8=1.0.108
+[2026-12-29 02:43:12] [NGXLoadConfig:1151] app_B9E26B0=2.1.28
+[2026-12-29 02:43:12] [NGXLoadConfig:1151] app_B9D48D0=1.0.108
+[2026-12-29 02:43:12] [NGXLoadConfig:1151] app_E99B5EC=1.2.109
+[2026-12-29 02:43:12] [NGXLoadConfig:1151] app_B9DFA64=1.0.108
+[2026-12-29 02:43:12] [NGXLoadConfig:1151] app_B9FD6C0=1.0.108
+[2026-12-29 02:43:12] [NGXLoadConfig:1151] app_B9CF688=2.2.15
+[2026-12-29 02:43:12] [NGXLoadConfig:1151] app_B9D6F08=1.0.108
+[2026-12-29 02:43:12] [NGXLoadConfig:1151] app_B9BF564=2.1.201
+[2026-12-29 02:43:12] [NGXLoadConfig:1151] app_B9DB4F4=1.0.108
+[2026-12-29 02:43:12] [NGXLoadConfig:1151] app_B9D2F5C=1.2.110
+[2026-12-29 02:43:12] [NGXLoadConfig:1151] app_B9D7388=1.0.108
+[2026-12-29 02:43:12] [NGXLoadConfig:1151] app_B9F5618=2.1.29
+[2026-12-29 02:43:12] [NGXLoadConfig:1151] app_B9DAE68=1.2.109
+[2026-12-29 02:43:12] [NGXLoadConfig:1151] app_B9D8C54=1.2.109
+[2026-12-29 02:43:12] [NGXLoadConfig:1151] app_B9D3EF0=2.1.28
+[2026-12-29 02:43:12] [NGXLoadConfig:1151] app_B9FACDC=2.1.201
+[2026-12-29 02:43:12] [NGXLoadConfig:1151] app_F7361DC=2.1.28
+[2026-12-29 02:43:12] [NGXLoadConfig:1151] app_B9C3560=2.1.201
+[2026-12-29 02:43:12] [NGXLoadConfig:1151] app_B9B0430=2.1.28
+[2026-12-29 02:43:12] [NGXLoadConfig:1151] app_E658700=310.9.16
+[2026-12-29 02:43:12] [NGXLoadConfig:1145] [dlisp]
+[2026-12-29 02:43:12] [NGXLoadConfig:1151] app_B9CF688=2.1.15
+[2026-12-29 02:43:12] [NGXLoadConfig:1151] app_E99B5EC=1.2.102
+[2026-12-29 02:43:12] [NGXLoadConfig:1151] app_E658703=310.0.0
+[2026-12-29 02:43:12] [NGXLoadConfig:1151] app_B9D8C54=1.2.106
+[2026-12-29 02:43:12] [NGXLoadConfig:1151] app_B9D2F5C=1.2.106
+[2026-12-29 02:43:12] [NGXLoadConfig:1151] app_B9DF510=1.3.101
+[2026-12-29 02:43:12] [NGXLoadConfig:1151] app_B9DAE68=1.2.106
+[2026-12-29 02:43:12] [NGXLoadConfig:1145] [sl_sdk_0]
+[2026-12-29 02:43:12] [NGXLoadConfig:1151] app_E658703=2.14.16
+[2026-12-29 02:43:12] [NGXLoadConfig:1145] [sl_common_0]
+[2026-12-29 02:43:12] [NGXLoadConfig:1151] app_E658703=2.14.16
+[2026-12-29 02:43:12] [NGXLoadConfig:1145] [sl_deepdvc_0]
+[2026-12-29 02:43:12] [NGXLoadConfig:1151] app_E658703=2.14.16
+[2026-12-29 02:43:12] [NGXLoadConfig:1145] [sl_dlss_0]
+[2026-12-29 02:43:12] [NGXLoadConfig:1151] app_E658703=2.14.16
+[2026-12-29 02:43:12] [NGXLoadConfig:1145] [sl_dlss_d_0]
+[2026-12-29 02:43:12] [NGXLoadConfig:1151] app_E658703=2.14.16
+[2026-12-29 02:43:12] [NGXLoadConfig:1145] [sl_dlss_g_0]
+[2026-12-29 02:43:12] [NGXLoadConfig:1151] app_E658703=2.14.16
+[2026-12-29 02:43:12] [NGXLoadConfig:1145] [sl_nis_0]
+[2026-12-29 02:43:12] [NGXLoadConfig:1151] app_E658703=2.14.16
+[2026-12-29 02:43:12] [NGXLoadConfig:1145] [sl_nvperf_0]
+[2026-12-29 02:43:12] [NGXLoadConfig:1151] app_E658703=2.14.16
+[2026-12-29 02:43:12] [NGXLoadConfig:1145] [sl_pcl_0]
+[2026-12-29 02:43:12] [NGXLoadConfig:1151] app_E658703=2.14.16
+[2026-12-29 02:43:12] [NGXLoadConfig:1145] [sl_reflex_0]
+[2026-12-29 02:43:12] [NGXLoadConfig:1151] app_E658703=2.14.16
+[2026-12-29 02:43:12] [NGXLoadConfig:1145] [sl_sdk_override_0]
+[2026-12-29 02:43:12] [NGXLoadConfig:1151] app_E658700=2.14.16
+[2026-12-29 02:43:12] [NGXLoadConfig:1145] [dlss_override]
+[2026-12-29 02:43:12] [NGXLoadConfig:1151] app_E658700=310.9.16
+[2026-12-29 02:43:12] [`anonymous-namespace'::LoadMappingFileData:269] listItem.engineVersion .* listItem.genericCMSId 86aa7b4
+[2026-12-29 02:43:12] [`anonymous-namespace'::LoadMappingFileData:283]  project id 3F9D696D4363312194B0ECB2671E899F cms id B9FBD50
+[2026-12-29 02:43:12] [`anonymous-namespace'::LoadMappingFileData:269] listItem.engineVersion .* listItem.genericCMSId 8618954
+[2026-12-29 02:43:12] [`anonymous-namespace'::LoadMappingFileData:269] listItem.engineVersion .* listItem.genericCMSId b9b05cc
+[2026-12-29 02:43:12] [`anonymous-namespace'::LoadMappingFileData:269] listItem.engineVersion .* listItem.genericCMSId 876232c
+[2026-12-29 02:43:12] [MapProjectId:1879] Found cms id 876232c for engine: custom engineVersion 0.4.2 projectID 8f2c6a1e-3b47-4d59-9e0a-6c1f2b3d4e5a
+[2026-12-29 02:43:12] [NGXDRSInit:182] NvAPI_DRS_FindApplicationByName -166
+[2026-12-29 02:43:12] [NGXInitContext:278] called from module dinput8.dll at E:\Github Projects\nsheat_dlssmod\.scratch\modtest
+[2026-12-29 02:43:12] [NGXLoadConfig:1145] [streamline-ota]
+[2026-12-29 02:43:12] [NGXLoadConfig:1151] app_84D32F0=1
+[2026-12-29 02:43:12] [NGXContextDenyListData::IsFeatureDenied:679] Feature dldenoiser, denial value 0 for Cms ID 876232c
+[2026-12-29 02:43:12] [NGXSecureLoadFeature:1444] Feature dldenoiser failed to load (cmsid 141959980) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dldenoiser\versions\0\files, name: 160_876232C.bin)
+[2026-12-29 02:43:12] [NGXSecureLoadFeature:1444] Feature dldenoiser failed to load (cmsid 241534723) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dldenoiser\versions\0\files, name: 160_E658703.bin)
+[2026-12-29 02:43:12] [NGXReportStatusFeedback:1141] Override shared memory was opened successfully
+[2026-12-29 02:43:12] [NGXReportStatusFeedback:1153] Override shared memory was mapped successfully
+[2026-12-29 02:43:12] [NGXReportStatusFeedback:1182] Override feedback found available slot 0
+[2026-12-29 02:43:12] [NGXContextDenyListData::IsFeatureDenied:679] Feature dlss, denial value 0 for Cms ID 876232c
+[2026-12-29 02:43:12] [NGXSecureLoadFeature:1444] Feature dlss failed to load (cmsid 141959980) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlss\versions\0\files, name: 160_876232C.bin)
+[2026-12-29 02:43:12] [NGXSecureLoadFeature:1444] Feature dlss failed to load (cmsid 241534723) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlss\versions\0\files, name: 160_E658703.bin)
+[2026-12-29 02:43:12] [NGXSecureLoadFeature:1621] app 876232C feature dlss snippet: E:\Github Projects\nsheat_dlssmod\.scratch\modtest\/nvngx_dlss.dll version: 310.9.16
+[2026-12-29 02:43:12] [NGXContextDenyListData::IsFeatureDenied:679] Feature dlinpainting, denial value 0 for Cms ID 876232c
+[2026-12-29 02:43:12] [NGXSecureLoadFeature:1444] Feature dlinpainting failed to load (cmsid 141959980) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlinpainting\versions\0\files, name: 160_876232C.bin)
+[2026-12-29 02:43:12] [NGXSecureLoadFeature:1444] Feature dlinpainting failed to load (cmsid 241534723) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlinpainting\versions\0\files, name: 160_E658703.bin)
+[2026-12-29 02:43:12] [NGXContextDenyListData::IsFeatureDenied:679] Feature dlisr, denial value 0 for Cms ID 876232c
+[2026-12-29 02:43:12] [NGXSecureLoadFeature:1444] Feature dlisr failed to load (cmsid 141959980) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlisr\versions\0\files, name: 160_876232C.bin)
+[2026-12-29 02:43:12] [NGXSecureLoadFeature:1444] Feature dlisr failed to load (cmsid 241534723) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlisr\versions\0\files, name: 160_E658703.bin)
+[2026-12-29 02:43:12] [NGXContextDenyListData::IsFeatureDenied:679] Feature dlslowmo, denial value 0 for Cms ID 876232c
+[2026-12-29 02:43:12] [NGXSecureLoadFeature:1444] Feature dlslowmo failed to load (cmsid 141959980) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlslowmo\versions\0\files, name: 160_876232C.bin)
+[2026-12-29 02:43:12] [NGXSecureLoadFeature:1444] Feature dlslowmo failed to load (cmsid 241534723) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlslowmo\versions\0\files, name: 160_E658703.bin)
+[2026-12-29 02:43:12] [NGXContextDenyListData::IsFeatureDenied:679] Feature dlvsr, denial value 0 for Cms ID 876232c
+[2026-12-29 02:43:12] [NGXSecureLoadFeature:1444] Feature dlvsr failed to load (cmsid 141959980) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlvsr\versions\0\files, name: 160_876232C.bin)
+[2026-12-29 02:43:12] [NGXSecureLoadFeature:1444] Feature dlvsr failed to load (cmsid 241534723) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlvsr\versions\0\files, name: 160_E658703.bin)
+[2026-12-29 02:43:12] [NGXContextDenyListData::IsFeatureDenied:679] Feature dlcolorize, denial value 0 for Cms ID 876232c
+[2026-12-29 02:43:12] [NGXSecureLoadFeature:1444] Feature dlcolorize failed to load (cmsid 141959980) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlcolorize\versions\0\files, name: 160_876232C.bin)
+[2026-12-29 02:43:12] [NGXSecureLoadFeature:1444] Feature dlcolorize failed to load (cmsid 241534723) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlcolorize\versions\0\files, name: 160_E658703.bin)
+[2026-12-29 02:43:12] [NGXContextDenyListData::IsFeatureDenied:679] Feature dlstyletransfer, denial value 0 for Cms ID 876232c
+[2026-12-29 02:43:12] [NGXSecureLoadFeature:1444] Feature dlstyletransfer failed to load (cmsid 141959980) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlstyletransfer\versions\0\files, name: 160_876232C.bin)
+[2026-12-29 02:43:12] [NGXSecureLoadFeature:1444] Feature dlstyletransfer failed to load (cmsid 241534723) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlstyletransfer\versions\0\files, name: 160_E658703.bin)
+[2026-12-29 02:43:12] [NGXContextDenyListData::IsFeatureDenied:679] Feature dlvdenoiser, denial value 0 for Cms ID 876232c
+[2026-12-29 02:43:12] [NGXSecureLoadFeature:1444] Feature dlvdenoiser failed to load (cmsid 141959980) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlvdenoiser\versions\0\files, name: 160_876232C.bin)
+[2026-12-29 02:43:12] [NGXSecureLoadFeature:1444] Feature dlvdenoiser failed to load (cmsid 241534723) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlvdenoiser\versions\0\files, name: 160_E658703.bin)
+[2026-12-29 02:43:12] [NGXContextDenyListData::IsFeatureDenied:679] Feature dlisp, denial value 0 for Cms ID 876232c
+[2026-12-29 02:43:12] [NGXSecureLoadFeature:1444] Feature dlisp failed to load (cmsid 141959980) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlisp\versions\0\files, name: 160_876232C.bin)
+[2026-12-29 02:43:12] [NGXSecureLoadFeature:1435] Found dlisp snippet at C:\ProgramData\NVIDIA\NGX\models\dlisp\versions\20316160\files
+[2026-12-29 02:43:12] [NGXSecureLoadFeature:1621] app 876232C feature dlisp snippet: C:\ProgramData\NVIDIA\NGX\models\dlisp\versions\20316160\files/160_E658703.bin version: 310.0.0
+[2026-12-29 02:43:12] [NGXContextDenyListData::IsFeatureDenied:679] Feature dlresolve, denial value 0 for Cms ID 876232c
+[2026-12-29 02:43:12] [NGXSecureLoadFeature:1444] Feature dlresolve failed to load (cmsid 141959980) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlresolve\versions\0\files, name: 160_876232C.bin)
+[2026-12-29 02:43:12] [NGXSecureLoadFeature:1444] Feature dlresolve failed to load (cmsid 241534723) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlresolve\versions\0\files, name: 160_E658703.bin)
+[2026-12-29 02:43:12] [NGXContextDenyListData::IsFeatureDenied:679] Feature dlssg, denial value 0 for Cms ID 876232c
+[2026-12-29 02:43:12] [NGXSecureLoadFeature:1444] Feature dlssg failed to load (cmsid 141959980) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlssg\versions\0\files, name: 160_876232C.bin)
+[2026-12-29 02:43:12] [NGXSecureLoadFeature:1444] Feature dlssg failed to load (cmsid 241534723) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlssg\versions\0\files, name: 160_E658703.bin)
+[2026-12-29 02:43:13] [NGXValidateSnippetMetaData:1499] error: snippet is using newer GPU arch 190 > 170
+[2026-12-29 02:43:13] [NGXSecureLoadFeature:1493] Found dlssg driver fallback snippet at C:\WINDOWS\System32\DriverStore\FileRepository\nvaci.inf_amd64_2a89b93dbc79e3df
+[2026-12-29 02:43:13] [NGXSecureLoadFeature:1608] Selected feature module (best choice) is disqualified. Feature is not available.
+[2026-12-29 02:43:13] [NGXContextDenyListData::IsFeatureDenied:679] Feature deepdvc, denial value 0 for Cms ID 876232c
+[2026-12-29 02:43:13] [NGXSecureLoadFeature:1444] Feature deepdvc failed to load (cmsid 141959980) from cache (location: C:\ProgramData\NVIDIA\NGX\models\deepdvc\versions\0\files, name: 160_876232C.bin)
+[2026-12-29 02:43:13] [NGXSecureLoadFeature:1444] Feature deepdvc failed to load (cmsid 241534723) from cache (location: C:\ProgramData\NVIDIA\NGX\models\deepdvc\versions\0\files, name: 160_E658703.bin)
+[2026-12-29 02:43:13] [NGXContextDenyListData::IsFeatureDenied:679] Feature dlssd, denial value 0 for Cms ID 876232c
+[2026-12-29 02:43:13] [NGXSecureLoadFeature:1444] Feature dlssd failed to load (cmsid 141959980) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlssd\versions\0\files, name: 160_876232C.bin)
+[2026-12-29 02:43:13] [NGXSecureLoadFeature:1444] Feature dlssd failed to load (cmsid 241534723) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlssd\versions\0\files, name: 160_E658703.bin)
+[2026-12-29 02:43:13] [NGXSecureLoadFeature:1527] Found dlssd driver builtin snippet at C:\WINDOWS\System32\DriverStore\FileRepository\nvaci.inf_amd64_2a89b93dbc79e3df\ngx-builtins
+[2026-12-29 02:43:13] [NGXSecureLoadFeature:1621] app 876232C feature dlssd snippet: C:\WINDOWS\System32\DriverStore\FileRepository\nvaci.inf_amd64_2a89b93dbc79e3df\ngx-builtins/nvngx_dlssd.dll version: 310.9.0
+[2026-12-29 02:43:13] [NGXContextDenyListData::IsFeatureDenied:679] Feature truehdr, denial value 0 for Cms ID 876232c
+[2026-12-29 02:43:13] [NGXSecureLoadFeature:1444] Feature truehdr failed to load (cmsid 141959980) from cache (location: C:\ProgramData\NVIDIA\NGX\models\truehdr\versions\0\files, name: 160_876232C.bin)
+[2026-12-29 02:43:13] [NGXSecureLoadFeature:1444] Feature truehdr failed to load (cmsid 241534723) from cache (location: C:\ProgramData\NVIDIA\NGX\models\truehdr\versions\0\files, name: 160_E658703.bin)
+[2026-12-29 02:43:13] [NGXContextDenyListData::IsFeatureDenied:679] Feature latewarp, denial value 0 for Cms ID 876232c
+[2026-12-29 02:43:13] [NGXSecureLoadFeature:1444] Feature latewarp failed to load (cmsid 141959980) from cache (location: C:\ProgramData\NVIDIA\NGX\models\latewarp\versions\0\files, name: 160_876232C.bin)
+[2026-12-29 02:43:13] [NGXSecureLoadFeature:1444] Feature latewarp failed to load (cmsid 241534723) from cache (location: C:\ProgramData\NVIDIA\NGX\models\latewarp\versions\0\files, name: 160_E658703.bin)
+[2026-12-29 02:43:13] [NGXContextDenyListData::IsFeatureDenied:679] Feature vsr, denial value 0 for Cms ID 876232c
+[2026-12-29 02:43:13] [NGXSecureLoadFeature:1444] Feature vsr failed to load (cmsid 141959980) from cache (location: C:\ProgramData\NVIDIA\NGX\models\vsr\versions\0\files, name: 160_876232C.bin)
+[2026-12-29 02:43:13] [NGXSecureLoadFeature:1444] Feature vsr failed to load (cmsid 241534723) from cache (location: C:\ProgramData\NVIDIA\NGX\models\vsr\versions\0\files, name: 160_E658703.bin)
+[2026-12-29 02:43:13] [NGXContextDenyListData::IsFeatureDenied:679] Feature fgx, denial value 0 for Cms ID 876232c
+[2026-12-29 02:43:13] [NGXSecureLoadFeature:1444] Feature fgx failed to load (cmsid 141959980) from cache (location: C:\ProgramData\NVIDIA\NGX\models\fgx\versions\0\files, name: 160_876232C.bin)
+[2026-12-29 02:43:13] [NGXSecureLoadFeature:1444] F[2026-12-29 02:43:14] [tid:8304][util::setLogFilename:284] Logging to requested file (E:\Github Projects\nsheat_dlssmod\.scratch\modtest\NFSHeatDLSS\//nvngx_dlss_310_9_16.log) enabled successfully
+[2026-12-29 02:43:14] [tid:8304][NGXInitLog:208] App logging hooks successfully initialized
+[2026-12-29 02:43:14] [tid:8304][NGXInitLog:214] Build v310.9.16 CL 38955375
+[2026-12-29 02:43:14] [tid:8304][NGXInitLog:216] Built with APP_NAME = default
+[2026-12-29 02:43:14] [tid:8304][NGXInitLog:226] Loaded from path "E:\Github Projects\nsheat_dlssmod\.scratch\modtest/nvngx_dlss.dll" by NeedForSpeedHeatUpTest.exe
+[2026-12-29 02:43:14] [tid:8304][NGXCubinD3D11::Init:223] Enabling texmode_raw
+[2026-12-29 02:43:14] [tid:8304][NGXCubinD3D11::Init:227] ID3D11Device::GetCreationFlags() = 0x80
+[2026-12-29 02:43:14] [tid:8304][NGXCubinKernelMap::InitCubins:42] Loading NGXCubin kernels
+[2026-12-29 02:43:14] [tid:8304][NGXCubinGeneric::SetGPUArch:413] SetGPUArch:: Gpu count = 1, luid: 0x158ad
+[2026-12-29 02:43:14] [tid:8304][NGXCubinGeneric::SetGPUArch:473] m_gpuArch = 0x170
+[2026-12-29 02:43:14] [tid:8304][NGXCubinGeneric::genericPostInit:164] Fast UAV clear: supported
+[2026-12-29 02:43:14] [tid:8304][DLSSCubinKernelMap::InitCubins:303] Setting DLAA Cubins
+[2026-12-29 02:43:14] [tid:8304][DLSSCubinKernelMap::InitCubins:303] Setting DLSS Debug Cubins
+[2026-12-29 02:43:14] [tid:8304][DLSSCubinKernelMap::InitCubins:303] Setting DLTSS Engine Cubins
+[2026-12-29 02:43:14] [tid:8304][DLSSCubinKernelMap::InitCubins:303] Setting DLTSS NW Cubins
+[2026-12-29 02:43:14] [tid:8304][DLSSCubinKernelMap::InitCubins:303] Setting DLTSS NW E5M3_SKIP Cubins
+[2026-12-29 02:43:14] [tid:8304][DLSSCubinKernelMap::InitCubins:303] Setting DLTSS NW Cubins
+[2026-12-29 02:43:14] [tid:8304][DldnCubinKernelMap::InitCubins:138] Setting DLDN Engine Pre / Post Cubins
+[2026-12-29 02:43:14] [tid:8304][NgxRayReconstruction::FillCreationParams::<lambda_5bd36971463f469fd81574f74f368df1>::operator ():1733] Info: (DLAA) Using Default Overriden Preset Preset_D
+[2026-12-29 02:43:14] [tid:8304][NgxRayReconstruction::FillCreationParams::<lambda_5bd36971463f469fd81574f74f368df1>::operator ():1733] Info: (Quality) Using Default Overriden Preset Preset_D
+[2026-12-29 02:43:14] [tid:8304][NgxRayReconstruction::FillCreationParams::<lambda_5bd36971463f469fd81574f74f368df1>::operator ():1733] Info: (Balanced) Using Default Overriden Preset Preset_D
+[2026-12-29 02:43:14] [tid:8304][NgxRayReconstruction::FillCreationParams::<lambda_5bd36971463f469fd81574f74f368df1>::operator ():1733] Info: (Perf) Using Default Overriden Preset Preset_D
+[2026-12-29 02:43:14] [tid:8304][NgxRayReconstruction::FillCreationParams::<lambda_5bd36971463f469fd81574f74f368df1>::operator ():1733] Info: (UltraPerf) Using Default Overriden Preset Preset_D
+[2026-12-29 02:43:14] [tid:8304][NgxRayReconstruction::FillCreationParams::<lambda_5bd36971463f469fd81574f74f368df1>::operator ():1733] Info: (UltraQuality) Using Default Overriden Preset Preset_D
+[2026-12-29 02:43:14] [tid:8304][NgxDltss::FillCreationParams::<lambda_cef418e50ae0bb979313c68b3f92b7fd>::operator ():2763] Info: (DLAA) Using App hint Preset K
+[2026-12-29 02:43:14] [tid:8304][NgxDltss::FillCreationParams::<lambda_cef418e50ae0bb979313c68b3f92b7fd>::operator ():2763] Info: (Quality) Using App hint Preset K
+[2026-12-29 02:43:14] [tid:8304][NgxDltss::FillCreationParams::<lambda_cef418e50ae0bb979313c68b3f92b7fd>::operator ():2763] Info: (Balanced) Using App hint Preset K
+[2026-12-29 02:43:14] [tid:8304][NgxDltss::FillCreationParams::<lambda_cef418e50ae0bb979313c68b3f92b7fd>::operator ():2763] Info: (Perf) Using App hint Preset K
+[2026-12-29 02:43:14] [tid:8304][NgxDltss::FillCreationParams::<lambda_cef418e50ae0bb979313c68b3f92b7fd>::operator ():2763] Info: (UltraPerf) Using App hint Preset K
+[2026-12-29 02:43:14] [tid:8304][NgxDltss::FillCreationParams::<lambda_cef418e50ae0bb979313c68b3f92b7fd>::operator ():2753] Info: (UltraQuality) App hint Preset Unspecified or Overridden, using title default Preset K
+[2026-12-29 02:43:14] [tid:8304][PaddedWindowNetwork::CreatePaddedWindowNetwork:399] Container0Tensor: 6 MiB allocated
+[2026-12-29 02:43:14] [tid:8304][PaddedWindowNetwork::CreatePaddedWindowNetwork:403] Container1Tensor: 7 MiB aliased
+[2026-12-29 02:43:14] [tid:8304][PaddedWindowNetwork::CreatePaddedWindowNetwork:407] Container2Tensor: 5 MiB aliased
+[2026-12-29 02:43:14] [tid:8304][NgxRayReconstruction::FillCreationParams::<lambda_5bd36971463f469fd81574f74f368df1>::operator ():1733] Info: (DLAA) Using Default Overriden Preset Preset_D
+[2026-12-29 02:43:14] [tid:8304][NgxRayReconstruction::FillCreationParams::<lambda_5bd36971463f469fd81574f74f368df1>::operator ():1733] Info: (Quality) Using Default Overriden Preset Preset_D
+[2026-12-29 02:43:14] [tid:8304][NgxRayReconstruction::FillCreationParams::<lambda_5bd36971463f469fd81574f74f368df1>::operator ():1733] Info: (Balanced) Using Default Overriden Preset Preset_D
+[2026-12-29 02:43:14] [tid:8304][NgxRayReconstruction::FillCreationParams::<lambda_5bd36971463f469fd81574f74f368df1>::operator ():1733] Info: (Perf) Using Default Overriden Preset Preset_D
+[2026-12-29 02:43:14] [tid:8304][NgxRayReconstruction::FillCreationParams::<lambda_5bd36971463f469fd81574f74f368df1>::operator ():1733] Info: (UltraPerf) Using Default Overriden Preset Preset_D
+[2026-12-29 02:43:14] [tid:8304][NgxRayReconstruction::FillCreationParams::<lambda_5bd36971463f469fd81574f74f368df1>::operator ():1733] Info: (UltraQuality) Using Default Overriden Preset Preset_D
+[2026-12-29 02:43:14] [tid:8304][NgxDltss::FillCreationParams::<lambda_cef418e50ae0bb979313c68b3f92b7fd>::operator ():2763] Info: (DLAA) Using App hint Preset K
+[2026-12-29 02:43:14] [tid:8304][NgxDltss::FillCreationParams::<lambda_cef418e50ae0bb979313c68b3f92b7fd>::operator ():2763] Info: (Quality) Using App hint Preset K
+[2026-12-29 02:43:14] [tid:8304][NgxDltss::FillCreationParams::<lambda_cef418e50ae0bb979313c68b3f92b7fd>::operator ():2763] Info: (Balanced) Using App hint Preset K
+[2026-12-29 02:43:14] [tid:8304][NgxDltss::FillCreationParams::<lambda_cef418e50ae0bb979313c68b3f92b7fd>::operator ():2763] Info: (Perf) Using App hint Preset K
+[2026-12-29 02:43:14] [tid:8304][NgxDltss::FillCreationParams::<lambda_cef418e50ae0bb979313c68b3f92b7fd>::operator ():2763] Info: (UltraPerf) Using App hint Preset K
+[2026-12-29 02:43:14] [tid:8304][NgxDltss::FillCreationParams::<lambda_cef418e50ae0bb979313c68b3f92b7fd>::operator ():2753] Info: (UltraQuality) App hint Preset Unspecified or Overridden, using title default Preset K
+[2026-12-29 02:43:14] [tid:8304][PaddedWindowNetwork::CreatePaddedWindowNetwork:399] Container0Tensor: 18 MiB allocated
+[2026-12-29 02:43:14] [tid:8304][PaddedWindowNetwork::CreatePaddedWindowNetwork:403] Container1Tensor: 22 MiB aliased
+[2026-12-29 02:43:14] [tid:8304][PaddedWindowNetwork::CreatePaddedWindowNetwork:407] Container2Tensor: 15 MiB aliased
+[2026-12-29 02:43:15] [tid:8304][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x0000023BBE82A3A0
+[2026-12-29 02:43:15] [tid:8304][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x0000023BBE8C8D60
+[2026-12-29 02:43:15] [tid:8304][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x0000023BBE8C8AA0
+[2026-12-29 02:43:15] [tid:8304][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x0000023BBE82A660
+[2026-12-29 02:43:15] [tid:8304][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x0000023BBE829E20
+[2026-12-29 02:43:15] [tid:8304][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x0000023B26B882E0
+[2026-12-29 02:43:15] [tid:8304][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x0000023BBE8298A0
+[2026-12-29 02:43:15] [tid:8304][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x0000023BBE8C5EA0
+[2026-12-29 02:43:15] [tid:8304][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erfinal shader hash 16466b8cac726454
+frames 819, final centre 0.414 0.832 1.499 (DLSS path expect ~0.417 0.833 1.5), HUD pixel 3.750 3.750 3.750
+[2026-12-29 02:43:14] [tid:8304][util::setLogFilename:284] Logging to requested file (E:\Github Projects\nsheat_dlssmod\.scratch\modtest\NFSHeatDLSS\//nvngx_dlssd_310_9_0.log) enabled successfully
+[2026-12-29 02:43:14] [tid:8304][NGXInitLog:208] App logging hooks successfully initialized
+[2026-12-29 02:43:14] [tid:8304][NGXInitLog:214] Build v310.9.0 CL 38768904
+[2026-12-29 02:43:14] [tid:8304][NGXInitLog:216] Built with APP_NAME = ngx_driver_builtin
+[2026-12-29 02:43:14] [tid:8304][NGXInitLog:226] Loaded from path "C:\WINDOWS\System32\DriverStore\FileRepository\nvaci.inf_amd64_2a89b93dbc79e3df\ngx-builtins/nvngx_dlssd.dll" by NeedForSpeedHeatUpTest.exe
+[2026-12-29 02:43:14] [tid:8304][NGXCubinD3D11::Init:223] Enabling texmode_raw
+[2026-12-29 02:43:14] [tid:8304][NGXCubinD3D11::Init:227] ID3D11Device::GetCreationFlags() = 0x80
+[2026-12-29 02:43:14] [tid:8304][NGXCubinKernelMap::InitCubins:42] Loading NGXCubin kernels
+[2026-12-29 02:43:14] [tid:8304][NGXCubinGeneric::SetGPUArch:413] SetGPUArch:: Gpu count = 1, luid: 0x158ad
+[2026-12-29 02:43:14] [tid:8304][NGXCubinGeneric::SetGPUArch:473] m_gpuArch = 0x170
+[2026-12-29 02:43:14] [tid:8304][NGXCubinGeneric::genericPostInit:164] Fast UAV clear: supported
+[2026-12-29 02:43:14] [tid:8304][DLSSCubinKernelMap::InitCubins:208] Setting DLSS Base Cubins for standalone RR
+[2026-12-29 02:43:14] [tid:8304][DldnCubinKernelMap::InitCubins:156] Setting DLDN Engine Pre / Post Cubins
+[2026-12-29 02:43:14] [tid:8304][DldnCubinKernelMap::InitCubins:188] Setting DLDN Engine Pre / Post Cubins
+asing cache helper for resource 0x0000023BBE829060
+[2026-12-29 02:43:15] [tid:8304][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x0000023BBE829320
+[2026-12-29 02:43:15] [tid:8304][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x0000023BBE82ABE0
+[2026-12-29 02:43:15] [tid:8304][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x0000023BBE82A920
+[2026-12-29 02:43:15] [tid:8304][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x0000023BBE829B60
+[2026-12-29 02:43:15] [tid:8304][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x0000023BBE82A0E0
+[2026-12-29 02:43:15] [tid:8304][NGXCubinFeatureD3D11::collectGarbageAndIncrementFrame:1197] Erasing cache helper for resource 0x0000023BBE8295E0
 eature fgx failed to load (cmsid 241534723) from cache (location: C:\ProgramData\NVIDIA\NGX\models\fgx\versions\0\files, name: 160_E658703.bin)
-[2026-12-29 01:56:28] [NGXContextDenyListData::IsFeatureDenied:679] Feature dlssnr, denial value 0 for Cms ID 876232c
-[2026-12-29 01:56:29] [NGXSecureLoadFeature:1444] Feature dlssnr failed to load (cmsid 141959980) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlssnr\versions\0\files, name: 160_876232C.bin)
-[2026-12-29 01:56:29] [NGXSecureLoadFeature:1444] Feature dlssnr failed to load (cmsid 241534723) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlssnr\versions\0\files, name: 160_E658703.bin)
-[2026-12-29 01:56:30] [NVSDK_NGX_CreateFeature_Validate:762] app id is 141959980 
-[2026-12-29 01:56:30] [NVSDK_NGX_CreateFeature_Validate:762] app id is 141959980 
-[2026-12-29 01:56:25] [util::setLogFilename:284] Logging to requested file (E:\Github Projects\nsheat_dlssmod\.scratch\modtest\NFSHeatDLSS\/nvsdk_ngx.log) enabled successfully
-[2026-12-29 01:56:25] [NGXSafeInitializeLog:150] App logging hooks successfully initialized
-[2026-12-29 01:56:25] [NGXLoadLibrary:332] error: failed to load NGXCore: 126 (E:\Github Projects\nsheat_dlssmod\.scratch\modtest\_nvngx.dll)
-[2026-12-29 01:56:25] [NGXLoadLibrary:332] error: failed to load NGXCore: 126 (E:\Github Projects\nsheat_dlssmod\.scratch\modtest\nvngx.dll)
-[2026-12-29 01:56:25] [NGXGetPathUsingQAI:153] Attempting to read from Parameters\NGXCore\NGXPath
-[2026-12-29 01:56:25] [NGXGetPathUsingQAI:177] Path to driverStore found using QAI: C:\WINDOWS\System32\DriverStore\FileRepository\nvaci.inf_amd64_2a89b93dbc79e3df
-[2026-12-29 01:56:25] [NGXLoadCoreLibrary:285] Loading C:\WINDOWS\System32\DriverStore\FileRepository\nvaci.inf_amd64_2a89b93dbc79e3df\_nvngx.dll succeeded
+[2026-12-29 02:43:13] [NGXContextDenyListData::IsFeatureDenied:679] Feature dlssnr, denial value 0 for Cms ID 876232c
+[2026-12-29 02:43:13] [NGXSecureLoadFeature:1444] Feature dlssnr failed to load (cmsid 141959980) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlssnr\versions\0\files, name: 160_876232C.bin)
+[2026-12-29 02:43:13] [NGXSecureLoadFeature:1444] Feature dlssnr failed to load (cmsid 241534723) from cache (location: C:\ProgramData\NVIDIA\NGX\models\dlssnr\versions\0\files, name: 160_E658703.bin)
+[2026-12-29 02:43:14] [NVSDK_NGX_CreateFeature_Validate:762] app id is 141959980 
+[2026-12-29 02:43:14] [NVSDK_NGX_CreateFeature_Validate:762] app id is 141959980 
+[2026-12-29 02:43:12] [util::setLogFilename:284] Logging to requested file (E:\Github Projects\nsheat_dlssmod\.scratch\modtest\NFSHeatDLSS\/nvsdk_ngx.log) enabled successfully
+[2026-12-29 02:43:12] [NGXSafeInitializeLog:150] App logging hooks successfully initialized
+[2026-12-29 02:43:12] [NGXLoadLibrary:332] error: failed to load NGXCore: 126 (E:\Github Projects\nsheat_dlssmod\.scratch\modtest\_nvngx.dll)
+[2026-12-29 02:43:12] [NGXLoadLibrary:332] error: failed to load NGXCore: 126 (E:\Github Projects\nsheat_dlssmod\.scratch\modtest\nvngx.dll)
+[2026-12-29 02:43:12] [NGXGetPathUsingQAI:153] Attempting to read from Parameters\NGXCore\NGXPath
+[2026-12-29 02:43:12] [NGXGetPathUsingQAI:177] Path to driverStore found using QAI: C:\WINDOWS\System32\DriverStore\FileRepository\nvaci.inf_amd64_2a89b93dbc79e3df
+[2026-12-29 02:43:12] [NGXLoadCoreLibrary:285] Loading C:\WINDOWS\System32\DriverStore\FileRepository\nvaci.inf_amd64_2a89b93dbc79e3df\_nvngx.dll succeeded

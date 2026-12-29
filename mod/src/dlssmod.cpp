@@ -33,10 +33,11 @@
 #include "prep_inputs_cs.h" // g_csPrepInputs (fxc output of prep_inputs.hlsl)
 #include "finish_cs.h"      // g_csFinish (fxc output of finish.hlsl)
 #include "final_cs.h"       // g_csFinalPass (fxc output of final.hlsl)
+#include "final_sdr_cs.h"   // g_csFinalPassSdr (final.hlsl with SDR=1)
 #include "overlay_cs.h"     // g_csOverlay (fxc output of overlay.hlsl)
 #include "font.h"           // kFontAtlas (from GRB-DLSS)
 
-#define MOD_VERSION "0.3.1"
+#define MOD_VERSION "0.4.2"
 
 // ================================================================== proxy exports
 extern "C" void* g_thunkTargets[32];
@@ -127,6 +128,7 @@ struct Config
     int createFlags = 0x4B;     // IsHDR | MVLowRes | DepthInverted | AutoExposure
     int upscale = 1;            // 1: when the game renders below output resolution, DLSS upscales to it
     int upscaleFlags = 0x0A;    // MVLowRes | DepthInverted (the upscale input is the game's tone-mapped image)
+    float renderScale = 0.0f;   // mod-controlled render scale (0 = leave the game's Resolution Scale alone)
     int mipBias = 1;            // 1: while upscaling, sharpen texture LOD to the output resolution
     float mipBiasOffset = 0.0f; // added to log2(render / output)
     float mvScaleX = -0.5f;     // MV texture -> pixels: times render width
@@ -171,6 +173,7 @@ static void LoadConfig(bool startup)
     c.createFlags = IniInt(L"CreateFlags", c.createFlags);
     c.upscale = IniInt(L"Upscale", c.upscale);
     c.upscaleFlags = IniInt(L"UpscaleFlags", c.upscaleFlags);
+    c.renderScale = IniFloat(L"RenderScale", c.renderScale);
     c.mipBias = IniInt(L"MipBias", c.mipBias);
     c.mipBiasOffset = IniFloat(L"MipBiasOffset", c.mipBiasOffset);
     c.mvScaleX = IniFloat(L"MVScaleX", c.mvScaleX);
@@ -602,6 +605,90 @@ static void NoteFinalPass(ID3D11DeviceContext* c, int kind)
     g_finalSeenFrame = g_frame;
 }
 
+// ------------------------------------------------------------------ cost measurement
+// GPU timestamps around the TAA stage and the final stage, whoever runs them (the mod or the game), so the
+// status line shows what the mod costs against what the game's own passes cost. CPU time of the mod's work too.
+struct GpuFrame
+{
+    ID3D11Query *disj, *ts[4];
+    bool open, used[2], mod[2];
+};
+static GpuFrame g_gpu[4];
+static int g_gpuCur = -1;
+static bool g_gpuFailed;
+static double g_gpuMs[2][2]; // [stage][0 game, 1 mod] summed ms
+static int g_gpuN[2][2];
+static int g_gpuNotReady, g_gpuDisjoint;
+static double g_cpuModMs;
+static int g_cpuModN;
+
+static void GpuCollect(ID3D11DeviceContext* c, GpuFrame& f)
+{
+    if (!f.disj)
+        return;
+    D3D11_QUERY_DATA_TIMESTAMP_DISJOINT dj;
+    if (c->GetData(f.disj, &dj, sizeof(dj), D3D11_ASYNC_GETDATA_DONOTFLUSH) != S_OK)
+    {
+        g_gpuNotReady++;
+        return;
+    }
+    if (dj.Disjoint)
+        g_gpuDisjoint++;
+    for (int s = 0; s < 2; s++)
+    {
+        UINT64 a, b;
+        if (f.used[s] && !dj.Disjoint && dj.Frequency &&
+            c->GetData(f.ts[s * 2], &a, 8, D3D11_ASYNC_GETDATA_DONOTFLUSH) == S_OK &&
+            c->GetData(f.ts[s * 2 + 1], &b, 8, D3D11_ASYNC_GETDATA_DONOTFLUSH) == S_OK && b >= a)
+            g_gpuMs[s][f.mod[s]] += (double)(b - a) * 1000.0 / (double)dj.Frequency, g_gpuN[s][f.mod[s]]++;
+        f.used[s] = false;
+    }
+}
+
+// stage 0 = TAA, 1 = final. Stage 0 starts a frame.
+static void GpuMark(ID3D11DeviceContext* c, int stage, bool end, bool mod)
+{
+    if (g_gpuFailed)
+        return;
+    if (!g_gpu[0].disj)
+    {
+        ID3D11Device* dev = nullptr;
+        c->GetDevice(&dev);
+        D3D11_QUERY_DESC qd = {D3D11_QUERY_TIMESTAMP_DISJOINT, 0}, qt = {D3D11_QUERY_TIMESTAMP, 0};
+        for (auto& f : g_gpu)
+        {
+            bool ok = SUCCEEDED(dev->CreateQuery(&qd, &f.disj));
+            for (auto& t : f.ts)
+                ok = ok && SUCCEEDED(dev->CreateQuery(&qt, &t));
+            if (!ok)
+                g_gpuFailed = true;
+        }
+        dev->Release();
+        if (g_gpuFailed)
+            return Log("GPU timing unavailable");
+    }
+    if (stage == 0 && !end)
+    {
+        if (g_gpuCur >= 0 && g_gpu[g_gpuCur].open)
+            c->End(g_gpu[g_gpuCur].disj), g_gpu[g_gpuCur].open = false;
+        g_gpuCur = (g_gpuCur + 1) & 3;
+        GpuFrame& f = g_gpu[g_gpuCur];
+        GpuCollect(c, f); // issued four frames ago
+        c->Begin(f.disj);
+        f.open = true, f.used[0] = f.used[1] = false;
+    }
+    if (g_gpuCur < 0 || !g_gpu[g_gpuCur].open)
+        return;
+    GpuFrame& f = g_gpu[g_gpuCur];
+    c->End(f.ts[stage * 2 + (end ? 1 : 0)]);
+    if (end)
+    {
+        f.used[stage] = true, f.mod[stage] = mod;
+        if (stage == 1)
+            c->End(f.disj), f.open = false;
+    }
+}
+
 static void STDMETHODCALLTYPE Hk_Dispatch(ID3D11DeviceContext* c, UINT x, UINT y, UINT z)
 {
     if (!t_inMod && (g_taaCount || g_finalCount))
@@ -612,16 +699,33 @@ static void STDMETHODCALLTYPE Hk_Dispatch(ID3D11DeviceContext* c, UINT x, UINT y
         int finKind = taa ? 0 : FinalShaderKind(cs);
         bool fin = finKind != 0;
         SafeRelease(cs);
-        if (taa && RunDlss(c, x, y))
+        if (taa)
+        {
+            bool imm = c->GetType() == D3D11_DEVICE_CONTEXT_IMMEDIATE;
+            if (imm)
+                GpuMark(c, 0, false, false);
+            double t0 = NowSec();
+            bool mod = RunDlss(c, x, y);
+            if (mod)
+                g_cpuModMs += (NowSec() - t0) * 1000.0, g_cpuModN++;
+            else
+                ((PFN_Dispatch)g_tmplImm.orig[C_Dispatch])(c, x, y, z);
+            if (imm)
+                GpuMark(c, 0, true, mod);
             return;
+        }
         if (fin)
         {
             g_nFinal++;
             NoteFinalPass(c, finKind);
             bool up = g_upf.pending;
             g_upf.pending = false;
+            GpuMark(c, 1, false, false);
+            double t0 = NowSec();
             if (up && RunFinal(c))
             {
+                g_cpuModMs += (NowSec() - t0) * 1000.0;
+                GpuMark(c, 1, true, true);
                 DrawOverlay(c);
                 return;
             }
@@ -629,6 +733,7 @@ static void STDMETHODCALLTYPE Hk_Dispatch(ID3D11DeviceContext* c, UINT x, UINT y
             if (diag)
                 FinalPassDiag(c, x, y, false);
             ((PFN_Dispatch)g_tmplImm.orig[C_Dispatch])(c, x, y, z);
+            GpuMark(c, 1, true, false);
             if (diag)
                 FinalPassDiag(c, x, y, true);
             DrawOverlay(c);
@@ -1497,7 +1602,7 @@ static NVSDK_NGX_Parameter* g_ngxParams; // create/evaluate parameters
 static ID3DDeviceContextState* g_modState;
 static ID3D11ComputeShader* g_csPrep;
 static ID3D11ComputeShader* g_csFinishObj;
-static ID3D11ComputeShader* g_csFinalObj;
+static ID3D11ComputeShader *g_csFinalObj, *g_csFinalSdrObj;
 static ID3D11SamplerState* g_linearClamp;
 static ID3D11Buffer* g_prepCB;
 static int g_evalFailures;
@@ -1571,6 +1676,8 @@ static bool InitNgx(ID3D11DeviceContext* c)
         hr = dev1->CreateComputeShader(g_csFinish, sizeof(g_csFinish), nullptr, &g_csFinishObj);
     if (SUCCEEDED(hr))
         hr = dev1->CreateComputeShader(g_csFinalPass, sizeof(g_csFinalPass), nullptr, &g_csFinalObj);
+    if (SUCCEEDED(hr))
+        hr = dev1->CreateComputeShader(g_csFinalPassSdr, sizeof(g_csFinalPassSdr), nullptr, &g_csFinalSdrObj);
     if (SUCCEEDED(hr))
     {
         D3D11_SAMPLER_DESC sd = {D3D11_FILTER_MIN_MAG_MIP_LINEAR, D3D11_TEXTURE_ADDRESS_CLAMP, D3D11_TEXTURE_ADDRESS_CLAMP,
@@ -1789,7 +1896,12 @@ static bool RunFinal(ID3D11DeviceContext* c)
     else if (din.Width != v->w || din.Height != v->h || dout.Width != v->ow || dout.Height != v->oh)
         why = "final pass sizes changed";
     else if (!FormatIn(din.Format, DXGI_FORMAT_R10G10B10A2_TYPELESS, DXGI_FORMAT_R10G10B10A2_UNORM))
+    {
         why = "unexpected final pass input format";
+        static bool once;
+        if (!once)
+            once = true, Log("Final pass input format %d (expected R10G10B10A2)", (int)din.Format);
+    }
     bool ok = false;
     if (!why)
     {
@@ -1811,7 +1923,7 @@ static bool RunFinal(ID3D11DeviceContext* c)
         if (NVSDK_NGX_SUCCEED(r))
         {
             ID3D11ShaderResourceView* in[3] = {v->outSrv, srv[1], srv[2]};
-            c->CSSetShader(g_csFinalObj, nullptr, 0);
+            c->CSSetShader(g_finalIsHdr ? g_csFinalObj : g_csFinalSdrObj, nullptr, 0);
             c->CSSetShaderResources(0, 3, in);
             c1->CSSetConstantBuffers1(0, 1, &cb, &first, &num);
             c->CSSetSamplers(0, 1, &g_linearClamp);
@@ -1921,7 +2033,7 @@ static bool RunDlss(ID3D11DeviceContext* c, UINT gx, UINT gy)
     if (!why)
         c1->SwapDeviceContextState(g_modState, &gameState);
     // Upscale when the game's final pass stretches this image to a larger output (seen in the last frames).
-    bool up = !why && g_cfg.upscale && g_finalIsHdr && g_finalInW == w && g_finalInH == h &&
+    bool up = !why && g_cfg.upscale && g_finalInW == w && g_finalInH == h &&
               (g_finalOutW > w || g_finalOutH > h) && g_frame - g_finalSeenFrame < 8;
     uint32_t ow = up ? g_finalOutW : w, oh = up ? g_finalOutH : h;
     g_mipBiasNow = up && g_cfg.mipBias ? log2f((float)w / (float)ow) + g_cfg.mipBiasOffset : 0.0f;
@@ -2111,6 +2223,31 @@ static void LogStatus()
         (LONG64)g_nNoTaaConsts, (LONG64)g_nFinal, (LONG64)(g_flushedBytes / 1024),
         newest ? newest->w : 0, newest ? newest->h : 0, newest ? newest->row6z : 0, newest ? newest->row7z : 0);
     ld = d, lf = f;
+    auto avg = [](int s, int m) { return g_gpuN[s][m] ? g_gpuMs[s][m] / g_gpuN[s][m] : -1.0; };
+    Log("Cost (avg since last status): GPU TAA stage mod %.3f ms / game %.3f ms, final stage mod %.3f ms / game %.3f ms"
+        " (-1 = not run), mod CPU %.3f ms per frame; %d not ready, %d disjoint",
+        avg(0, 1), avg(0, 0), avg(1, 1), avg(1, 0), g_cpuModN ? g_cpuModMs / g_cpuModN : 0.0, g_gpuNotReady,
+        g_gpuDisjoint);
+    g_gpuNotReady = g_gpuDisjoint = 0;
+    memset(g_gpuMs, 0, sizeof(g_gpuMs)), memset(g_gpuN, 0, sizeof(g_gpuN));
+    g_cpuModMs = 0, g_cpuModN = 0;
+}
+
+// The engine's live render scale (a float the renderer reads every frame), once found.
+static volatile float* g_scaleAddr;
+static float g_scaleGame = 1.0f; // the game's own value when the mod took over
+
+static bool WriteFloatSafe(volatile float* a, float v)
+{
+    __try
+    {
+        *a = v;
+        return true;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        return false;
+    }
 }
 
 // ================================================================== in-game menu (Home) and notices
@@ -2121,13 +2258,32 @@ static uint32_t g_grid[kMenuCols * kMenuRows];
 static int g_gridCols, g_gridRows; // used part; 0 rows = nothing to draw
 static volatile LONG g_gridVersion;
 static SRWLOCK g_gridLock = SRWLOCK_INIT;
-static bool g_menuOpen;
+static volatile bool g_menuOpen;
+// Failsafes: the menu only holds game input while it is actually on screen, and closes by itself after
+// kMenuIdleSec without a key. Esc also closes it from the game's own window thread.
+static volatile double g_menuDrawnAt; // last time the overlay drew the open menu
+static volatile double g_menuInputAt; // last menu key
+static const double kMenuIdleSec = 60.0, kMenuUnseenSec = 1.0;
+
+static void CloseMenu(const char* why)
+{
+    if (!g_menuOpen)
+        return;
+    g_menuOpen = false;
+    Log("Menu closed (%s)", why);
+}
 static volatile LONG g_wantShot;
 static int g_menuSel;
 static bool g_menuDirty;
 static char g_toast[64];
 static double g_toastUntil;
-enum { kItemDlss, kItemUpscale, kItemPreset, kItemSave, kItemCount };
+enum { kItemScale, kItemDlss, kItemUpscale, kItemPreset, kItemSave, kItemCount };
+static const struct
+{
+    float scale;
+    const char* name;
+} kScales[] = {{0.0f, "game setting"}, {1.0f, "100% DLAA"}, {0.77f, "77% Ultra Quality"}, {0.667f, "67% Quality"},
+               {0.58f, "58% Balanced"}, {0.5f, "50% Performance"}, {0.333f, "33% Ultra Perf."}};
 static const struct
 {
     int value;
@@ -2167,7 +2323,7 @@ static void RebuildGrid()
     {
         GridPut(g, 0, 0, "NFS Heat DLSS " MOD_VERSION, cCyan);
         uint32_t iw = g_finalInW, ih = g_finalInH, ow = g_finalOutW, oh = g_finalOutH;
-        bool upscaling = g_enabled && g_cfg.upscale && g_finalIsHdr && iw && (iw < ow || ih < oh);
+        bool upscaling = g_enabled && g_cfg.upscale && iw && (iw < ow || ih < oh);
         if (!g_enabled)
             sprintf_s(b, "Game TAA (DLSS off)");
         else if (upscaling)
@@ -2187,13 +2343,25 @@ static void RebuildGrid()
                 GridPut(g, row, 22, b, sel ? cYellow : cWhite);
             }
         };
-        item(3, kItemDlss, "DLSS", g_enabled ? "on" : "off (game TAA)");
-        item(4, kItemUpscale, "Upscaling", g_cfg.upscale ? "on" : "off (DLAA only)");
-        item(5, kItemPreset, "Preset", PresetName(g_cfg.preset));
-        item(6, kItemSave, g_menuDirty ? "Save to NFSHeatDLSS.ini (Enter) *" : "Save to NFSHeatDLSS.ini (Enter)", nullptr);
-        GridPut(g, 8, 0, "Render resolution = game's Resolution Scale:", cGrey);
-        GridPut(g, 9, 0, "100% DLAA, 67% Quality, 58% Balanced, 50% Perf.", cGrey);
-        GridPut(g, 10, 0, "Upscaling needs HDR on.", cGrey);
+        {
+            char sv[40];
+            const char* nm = nullptr;
+            for (auto& k : kScales)
+                if (fabsf(k.scale - g_cfg.renderScale) < 0.002f)
+                    nm = k.name;
+            if (!nm)
+                sprintf_s(sv, "%d%%", (int)(g_cfg.renderScale * 100 + 0.5f)), nm = sv;
+            item(3, kItemScale, "Render resolution", nm);
+        }
+        item(4, kItemDlss, "DLSS", g_enabled ? "on" : "off (game TAA)");
+        item(5, kItemUpscale, "Upscaling", g_cfg.upscale ? "on" : "off (DLAA only)");
+        item(6, kItemPreset, "Preset", PresetName(g_cfg.preset));
+        item(7, kItemSave, g_menuDirty ? "Save to NFSHeatDLSS.ini (Enter) *" : "Save to NFSHeatDLSS.ini (Enter)", nullptr);
+        if (!g_scaleAddr)
+            GridPut(g, 9, 0, "Render resolution control not available yet:", cYellow),
+                GridPut(g, 10, 0, "using the game's Resolution Scale.", cYellow);
+        else
+            GridPut(g, 9, 0, "Keep the game's Resolution Scale at 100%.", cGrey);
         GridPut(g, 12, 0, "Up/Down select  Left/Right change  Home/Esc close", cGrey);
         cols = kMenuCols, rows = kMenuRows;
     }
@@ -2232,6 +2400,10 @@ static HWND g_gameWnd;
 static WNDPROC g_gameWndProc;
 static LRESULT CALLBACK MenuWndProc(HWND h, UINT m, WPARAM w, LPARAM l)
 {
+    if (g_menuOpen && NowSec() - g_menuDrawnAt > kMenuUnseenSec)
+        CloseMenu("not on screen"); // never block input for a menu the player cannot see
+    if (g_menuOpen && m == WM_KEYDOWN && w == VK_ESCAPE)
+        CloseMenu("Esc");
     if (g_menuOpen)
         switch (m)
         {
@@ -2262,6 +2434,8 @@ static void SaveMenuSettings()
     wchar_t v[16];
     WritePrivateProfileStringW(L"DLSS", L"Enabled", g_enabled ? L"1" : L"0", g_iniPath);
     WritePrivateProfileStringW(L"DLSS", L"Upscale", g_cfg.upscale ? L"1" : L"0", g_iniPath);
+    swprintf_s(v, L"%.3f", g_cfg.renderScale);
+    WritePrivateProfileStringW(L"DLSS", L"RenderScale", v, g_iniPath);
     swprintf_s(v, L"%d", g_cfg.preset);
     WritePrivateProfileStringW(L"DLSS", L"Preset", v, g_iniPath);
     g_menuDirty = false;
@@ -2286,10 +2460,14 @@ static void MenuTick()
     {
         g_menuOpen = !g_menuOpen;
         if (g_menuOpen)
-            SubclassGameWindow();
+            SubclassGameWindow(), g_menuDrawnAt = g_menuInputAt = NowSec();
         Log("Menu %s", g_menuOpen ? "opened" : "closed");
         changed = true;
     }
+    if (g_menuOpen && NowSec() - g_menuDrawnAt > kMenuUnseenSec)
+        CloseMenu("not on screen"), changed = true;
+    if (g_menuOpen && NowSec() - g_menuInputAt > kMenuIdleSec)
+        CloseMenu("idle"), changed = true;
     if (g_menuOpen)
     {
         if (pressed(VK_ESCAPE))
@@ -2300,11 +2478,23 @@ static void MenuTick()
             g_menuSel = (g_menuSel + 1) % kItemCount, changed = true;
         int dir = pressed(VK_LEFT, true) ? -1 : pressed(VK_RIGHT, true) ? 1 : 0;
         bool enter = pressed(VK_RETURN);
+        if (changed || dir || enter)
+            g_menuInputAt = NowSec();
         if (dir || enter)
         {
             changed = true;
             switch (g_menuSel)
             {
+            case kItemScale:
+            {
+                int n = (int)(sizeof(kScales) / sizeof(kScales[0])), i = 0;
+                while (i < n && fabsf(kScales[i].scale - g_cfg.renderScale) > 0.002f)
+                    i++;
+                i = i >= n ? 0 : (i + (dir ? dir : 1) + n) % n;
+                g_cfg.renderScale = kScales[i].scale, g_menuDirty = true;
+                Log("Menu: render scale %s", kScales[i].name);
+                break;
+            }
             case kItemDlss:
                 SetEnabled(!g_enabled), g_menuDirty = true;
                 break;
@@ -2337,13 +2527,14 @@ static void MenuTick()
     // Refresh the open menu twice a second for the status line; drop expired notices.
     static double lastRefresh;
     static bool toastShown;
+    static bool openShown;
     bool toastNow = NowSec() < g_toastUntil;
-    if (changed || (g_menuOpen && NowSec() - lastRefresh > 0.5) || toastShown != toastNow)
+    if (changed || (g_menuOpen && NowSec() - lastRefresh > 0.5) || toastShown != toastNow || openShown != g_menuOpen)
     {
         lastRefresh = NowSec();
         RebuildGrid();
     }
-    toastShown = toastNow;
+    toastShown = toastNow, openShown = g_menuOpen;
 }
 
 // Render thread, after the game's final pass (u0 still bound to the game's output).
@@ -2432,6 +2623,8 @@ static void DrawOverlay(ID3D11DeviceContext* c)
     c->CSSetUnorderedAccessViews(0, 1, &uav, nullptr);
     UINT w = cols * 12 + 24, h = rows * 24 + 24;
     ((PFN_Dispatch)g_tmplImm.orig[C_Dispatch])(c, (w + 7) / 8, (h + 7) / 8, 1);
+    if (g_menuOpen)
+        g_menuDrawnAt = NowSec();
     ID3D11ShaderResourceView* ns[2] = {};
     ID3D11UnorderedAccessView* nu = nullptr;
     c->CSSetShaderResources(0, 2, ns);
@@ -2519,9 +2712,163 @@ static void DescribeAddress(uintptr_t a, char* b, size_t n)
                     mbi.AllocationBase, (unsigned long long)(a - (uintptr_t)mbi.AllocationBase));
 }
 
+
+// The engine's render scale lives in a heap object reached from a static pointer in the exe
+// (found with scan/next/ptrscan): [NeedForSpeedHeat.exe + 0x4269950] + 0x50.
+static const uintptr_t kScalePtrRva = 0x4269950, kScaleFieldOff = 0x50;
+static bool g_scaleManual; // set by "usecand"
+static bool g_scaleWriting;
+
+static bool ReadSafe(uint64_t a, void* out, size_t n)
+{
+    __try
+    {
+        memcpy(out, (const void*)a, n);
+        return true;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        return false;
+    }
+}
+
+static volatile float* ResolveScaleAddress()
+{
+    uintptr_t obj = 0;
+    float v = 0;
+    uintptr_t base = (uintptr_t)GetModuleHandleW(nullptr);
+    if (!ReadSafe(base + kScalePtrRva, &obj, sizeof(obj)) || obj < 0x10000 || obj > 0x7FFFFFFF0000ull)
+        return nullptr;
+    if (!ReadFloatSafe(obj + kScaleFieldOff, &v) || !(v >= 0.2f && v <= 2.0f))
+        return nullptr;
+    return (volatile float*)(obj + kScaleFieldOff);
+}
+
+// Called from the input thread every tick: keeps the engine at the mod's render scale.
+static void ApplyRenderScale()
+{
+    if (!g_scaleManual)
+    {
+        volatile float* a = ResolveScaleAddress();
+        if (a != g_scaleAddr)
+        {
+            if (a)
+                Log("Render scale found at %p (value %.3f)", (void*)a, *a);
+            g_scaleAddr = a, g_scaleWriting = false;
+            RebuildGrid();
+        }
+    }
+    if (!g_scaleAddr)
+        return;
+    float cur = 0;
+    if (!ReadFloatSafe((uintptr_t)g_scaleAddr, &cur))
+    {
+        Log("Render scale address no longer readable");
+        g_scaleAddr = nullptr, g_scaleManual = false, g_scaleWriting = false;
+        return;
+    }
+    if (g_cfg.renderScale <= 0.0f)
+    {
+        if (g_scaleWriting) // handing control back: restore the game's own value
+            WriteFloatSafe(g_scaleAddr, g_scaleGame), g_scaleWriting = false;
+        return;
+    }
+    if (!g_scaleWriting)
+        g_scaleGame = cur, g_scaleWriting = true;
+    float want = std::max(0.25f, std::min(1.0f, g_cfg.renderScale));
+    if (fabsf(cur - want) > 1e-4f)
+        WriteFloatSafe(g_scaleAddr, want);
+}
+
+static size_t ScanPointers(const uint64_t* p, size_t n, uint64_t lo, uint64_t hi, std::vector<uintptr_t>& out)
+{
+    size_t found = 0;
+    __try
+    {
+        for (size_t i = 0; i < n; i++)
+            if (p[i] >= lo && p[i] <= hi && out.size() < 100000)
+                out.push_back((uintptr_t)&p[i]), found++;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+    }
+    return found;
+}
+
 static void ScanCommand(const char* cmd, const char* args)
 {
     double t0 = NowSec();
+    if (!_stricmp(cmd, "usecand"))
+    {
+        size_t i = (size_t)atoi(args);
+        if (i >= g_scan.size())
+            return Log("usecand: %zu candidates", g_scan.size());
+        g_scaleAddr = (volatile float*)g_scan[i];
+        g_scaleManual = true, g_scaleWriting = false;
+        ReadFloatSafe(g_scan[i], &g_scaleGame);
+        Log("Render scale address set to %p (game value %.3f)", (void*)g_scan[i], g_scaleGame);
+        return;
+    }
+    if (!_stricmp(cmd, "ptrscan"))
+    {
+        // Pointers to [target - range, target], level 1, in every readable region (image sections included).
+        uint64_t target = _strtoui64(args, nullptr, 16);
+        const char* sp = strchr(args, ' ');
+        uint64_t range = sp ? _strtoui64(sp + 1, nullptr, 16) : 0x4000;
+        if (!target && g_scaleAddr)
+            target = (uint64_t)g_scaleAddr;
+        std::vector<uintptr_t> hits;
+        for (uintptr_t a = 0x10000; a < 0x7FFFFFFF0000ull;)
+        {
+            MEMORY_BASIC_INFORMATION mbi;
+            if (!VirtualQuery((void*)a, &mbi, sizeof(mbi)))
+                break;
+            uintptr_t next = (uintptr_t)mbi.BaseAddress + mbi.RegionSize;
+            bool readable = mbi.State == MEM_COMMIT && !(mbi.Protect & (PAGE_GUARD | PAGE_NOACCESS)) &&
+                            (mbi.Protect & (PAGE_READONLY | PAGE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_READ |
+                                            PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY));
+            if (readable && mbi.RegionSize < (1ull << 32) && (uintptr_t)mbi.BaseAddress != (uintptr_t)g_scan.data())
+                ScanPointers((const uint64_t*)mbi.BaseAddress, mbi.RegionSize / 8, target - range, target, hits);
+            a = next;
+        }
+        Log("Pointer scan for %p (-0x%llX): %zu hits in %.1f s", (void*)target, (unsigned long long)range, hits.size(),
+            NowSec() - t0);
+        // Image (static) pointers first.
+        int shown = 0;
+        for (int pass = 0; pass < 2; pass++)
+            for (uintptr_t h : hits)
+            {
+                MEMORY_BASIC_INFORMATION mbi;
+                VirtualQuery((void*)h, &mbi, sizeof(mbi));
+                if ((mbi.Type == MEM_IMAGE) != (pass == 0) || shown >= 80 || mbi.AllocationBase == (void*)g_self)
+                    continue;
+                char d[160];
+                DescribeAddress(h, d, sizeof(d));
+                uint64_t v = 0;
+                ReadSafe(h, &v, 8);
+                Log("  %s %p -> %p (+0x%llX)  %s", pass == 0 ? "STATIC" : "heap", (void*)h, (void*)v,
+                    (unsigned long long)(target - v), d);
+                shown++;
+            }
+        return;
+    }
+    if (!_stricmp(cmd, "dump"))
+    {
+        uint64_t a = _strtoui64(args, nullptr, 16);
+        if (!a && g_scaleAddr)
+            a = (uint64_t)g_scaleAddr - 0x100;
+        for (int r = 0; r < 32; r++)
+        {
+            uint64_t q[2] = {};
+            float f[4] = {};
+            if (!ReadSafe(a + r * 16, q, 16))
+                break;
+            memcpy(f, q, 16);
+            Log("  %p: %016llX %016llX  %.4g %.4g %.4g %.4g", (void*)(a + r * 16), (unsigned long long)q[0],
+                (unsigned long long)q[1], f[0], f[1], f[2], f[3]);
+        }
+        return;
+    }
     if (!_stricmp(cmd, "scan"))
     {
         float v = (float)atof(args), lo = v - 1e-4f, hi = v + 1e-4f;
@@ -2599,15 +2946,17 @@ static void RunCommand(const char* line)
     else if (!_stricmp(line, "snap"))
         InterlockedExchange(&g_wantSnap, 1);
     else if (!_strnicmp(line, "scan ", 5) || !_strnicmp(line, "next ", 5) || !_stricmp(line, "cands") ||
-             !_strnicmp(line, "poke ", 5))
+             !_strnicmp(line, "poke ", 5) || !_strnicmp(line, "usecand", 7) || !_strnicmp(line, "ptrscan", 7) ||
+             !_strnicmp(line, "dump", 4))
     {
-        char cmd[8] = {};
-        sscanf_s(line, "%7s", cmd, (unsigned)sizeof(cmd));
+        char cmd[12] = {};
+        sscanf_s(line, "%11s", cmd, (unsigned)sizeof(cmd));
         ScanCommand(cmd, line + strlen(cmd) + (line[strlen(cmd)] ? 1 : 0));
     }
     else if (!_stricmp(line, "menu"))
     {
         g_menuOpen = !g_menuOpen;
+        g_menuDrawnAt = g_menuInputAt = NowSec();
         RebuildGrid();
     }
     else if (!_stricmp(line, "shot"))
@@ -2627,6 +2976,12 @@ static void RunCommand(const char* line)
         InterlockedExchange(&g_wantReset, 1);
     else if (!_stricmp(line, "status"))
         LogStatus();
+    else if (!_strnicmp(line, "scale ", 6))
+    {
+        g_cfg.renderScale = (float)atof(line + 6);
+        Log("Render scale %.2f%s", g_cfg.renderScale, g_scaleAddr ? "" : " (address not found yet)");
+        RebuildGrid();
+    }
     else if (!_stricmp(line, "reload"))
     {
         // Jitter/MV scales apply at once; preset and flags need a new feature.
@@ -2665,10 +3020,24 @@ static void PollCommandFile()
     }
 }
 
+// Menu keys and the render scale run on their own thread, so a slow command (memory search, status)
+// never leaves the menu stuck open.
+static DWORD WINAPI MenuThread(LPVOID)
+{
+    for (;;)
+    {
+        Sleep(15);
+        MenuTick();
+        ApplyRenderScale();
+    }
+}
+
 static DWORD WINAPI BootThread(LPVOID)
 {
     if (!InstallHooks())
         return 0;
+    if (HANDLE mt = CreateThread(nullptr, 0, MenuThread, nullptr, 0, nullptr))
+        CloseHandle(mt);
     bool keyWasDown = false;
     double lastStats = NowSec(), lastCmd = 0;
     for (;;)
@@ -2679,7 +3048,6 @@ static DWORD WINAPI BootThread(LPVOID)
         if (down && !keyWasDown)
             SetEnabled(!g_enabled);
         keyWasDown = down;
-        MenuTick();
         if (t - lastCmd >= 0.25)
         {
             lastCmd = t;

@@ -7,7 +7,11 @@ Texture2D<float4> gImage : register(t0); // DLSS output, same encoding as the ga
 Texture2D<float4> gHud : register(t1);
 Texture1D<float> gCurve : register(t2);
 SamplerState gLinear : register(s0);
+#ifdef SDR
+RWTexture2D<unorm float4> gOut : register(u0); // SDR variant: game's output is UNORM, sRGB-encoded
+#else
 RWTexture2D<float4> gOut : register(u0);
+#endif
 
 cbuffer FinalConstants : register(b0)
 {
@@ -52,5 +56,10 @@ void main(uint2 id : SV_DispatchThreadID)
         s += c5.w * 0.08 + c6.x;
         r = (s <= 0.04045) ? s * 0.077399 : Pow((s + 0.055) * 0.947867, 2.4);
     }
+#ifdef SDR
+    r = saturate(r);
+    gOut[id] = float4((r <= 0.003131) ? r * 12.92 : exp2(log2(r) * 0.416667) * 1.055 - 0.055, 1.0);
+#else
     gOut[id] = float4(r * 1.25, 1.0);
+#endif
 }
