@@ -43,7 +43,7 @@ int main(){
   D3D11_BUFFER_DESC bd={1<<20,D3D11_USAGE_DYNAMIC,D3D11_BIND_CONSTANT_BUFFER,D3D11_CPU_ACCESS_WRITE}; ID3D11Buffer* ring; d->CreateBuffer(&bd,0,&ring);
   const float jit[8][2]={{-0.29f,0.21f},{0.21f,-0.46f},{-0.04f,-0.02f},{0.46f,0.32f},{-0.45f,-0.35f},{0.05f,-0.3f},{-0.2f,0.03f},{0.3f,0.37f}};
   int frames=0; DWORD t0=GetTickCount(); bool snapSent=false; UINT off=0;
-  while(GetTickCount()-t0<9000){
+  while(GetTickCount()-t0<16000){
     float nanv=getenv("INJECT_NAN")?NAN:0.2f; float cc[4]={nanv,0.5f,getenv("INJECT_NAN")?INFINITY:1.5f,1}; c->ClearRenderTargetView(rCol,cc);
     float vv[4]={0.001f,0,0,0}; c->ClearRenderTargetView(rVel,vv);
     c->ClearDepthStencilView(dsv,D3D11_CLEAR_DEPTH,0.25f,0);
@@ -57,7 +57,7 @@ int main(){
     c->CSSetUnorderedAccessViews(2,1,&uOut,0); c->Dispatch(W/8,H/8,1);
     ID3D11ShaderResourceView* ns[4]={}; c->CSSetShaderResources(0,4,ns); ID3D11UnorderedAccessView* nu=0; c->CSSetUnorderedAccessViews(2,1,&nu,0);
     c->Flush(); frames++; Sleep(8);
-    if(!snapSent && GetTickCount()-t0>5000){FILE* f=fopen("NFSHeatDLSS\\command.txt","wb"); fputs("snap\nstatus\n",f); fclose(f); snapSent=true;}
+    if(!snapSent && GetTickCount()-t0>12000){FILE* f=fopen("NFSHeatDLSS\\command.txt","wb"); fputs("diag 2\nsnap\nstatus\n",f); fclose(f); snapSent=true;}
   }
   // read back output centre pixel: 7.0 = stand-in TAA ran, else DLSS wrote it
   D3D11_TEXTURE2D_DESC td={W,H,1,1,DXGI_FORMAT_R16G16B16A16_FLOAT,{1,0},D3D11_USAGE_STAGING,0,D3D11_CPU_ACCESS_READ}; ID3D11Texture2D* st; d->CreateTexture2D(&td,0,&st);

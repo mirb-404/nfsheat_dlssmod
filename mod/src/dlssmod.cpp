@@ -31,8 +31,9 @@
 #include "nvsdk_ngx_helpers.h"
 
 #include "prep_inputs_cs.h" // g_csPrepInputs (fxc output of prep_inputs.hlsl)
+#include "finish_cs.h"      // g_csFinish (fxc output of finish.hlsl)
 
-#define MOD_VERSION "0.1.1"
+#define MOD_VERSION "0.1.3"
 
 // ================================================================== proxy exports
 extern "C" void* g_thunkTargets[32];
@@ -124,6 +125,7 @@ struct Config
     float mvScaleY = 0.5f;      // times render height
     float jitterScaleX = -1.0f; // projection row6.z -> pixels: times width/2
     float jitterScaleY = 1.0f;  // projection row7.z -> pixels: times height/2
+    float colorClamp = 0.0f;    // cap on colour channels fed to DLSS (0 = only the f16 range)
     int ngxLogging = 1;         // 0 off, 1 on, 2 verbose
     int statsEverySec = 10;
 };
@@ -162,6 +164,7 @@ static void LoadConfig(bool startup)
     c.mvScaleY = IniFloat(L"MVScaleY", c.mvScaleY);
     c.jitterScaleX = IniFloat(L"JitterScaleX", c.jitterScaleX);
     c.jitterScaleY = IniFloat(L"JitterScaleY", c.jitterScaleY);
+    c.colorClamp = IniFloat(L"ColorClamp", c.colorClamp);
     c.ngxLogging = IniInt(L"NGXLogging", c.ngxLogging);
     c.statsEverySec = IniInt(L"StatsEverySec", c.statsEverySec);
     wchar_t tw[512];
@@ -875,18 +878,17 @@ static float HalfToFloat(uint16_t h)
     return s ? -v : v;
 }
 
-// Saves an RGBA16F texture as PNG, auto-exposed and tone-mapped. Stalls the GPU once.
-static void SaveSnap(ID3D11DeviceContext* c, ID3D11Resource* tex, const char* what)
+// Reads a 2D texture back as floats (RGBA16F -> 4 channels, RG16F -> 2). Stalls the GPU once.
+static bool ReadTexture(ID3D11DeviceContext* c, ID3D11Resource* tex, DXGI_FORMAT fmt, int ch, std::vector<float>& out,
+                        uint32_t& w, uint32_t& h)
 {
-    static int n;
     ID3D11Texture2D* t2 = nullptr;
-    if (FAILED(tex->QueryInterface(__uuidof(ID3D11Texture2D), (void**)&t2)))
-        return;
+    if (!tex || FAILED(tex->QueryInterface(__uuidof(ID3D11Texture2D), (void**)&t2)))
+        return false;
     D3D11_TEXTURE2D_DESC d;
     t2->GetDesc(&d);
     t2->Release();
-    D3D11_TEXTURE2D_DESC sd = {d.Width, d.Height, 1, 1, DXGI_FORMAT_R16G16B16A16_FLOAT, {1, 0}, D3D11_USAGE_STAGING,
-                               0, D3D11_CPU_ACCESS_READ, 0};
+    D3D11_TEXTURE2D_DESC sd = {d.Width, d.Height, 1, 1, fmt, {1, 0}, D3D11_USAGE_STAGING, 0, D3D11_CPU_ACCESS_READ, 0};
     ID3D11Device* dev = nullptr;
     c->GetDevice(&dev);
     ID3D11Texture2D* st = nullptr;
@@ -894,53 +896,176 @@ static void SaveSnap(ID3D11DeviceContext* c, ID3D11Resource* tex, const char* wh
     dev->Release();
     if (FAILED(hr))
     {
-        Log("Snap: staging texture failed %08lX", hr);
-        return;
+        Log("Readback: staging texture failed %08lX", hr);
+        return false;
     }
     c->CopyResource(st, tex);
     D3D11_MAPPED_SUBRESOURCE m;
     if (FAILED(c->Map(st, 0, D3D11_MAP_READ, 0, &m)))
     {
         st->Release();
-        return;
+        return false;
     }
-    std::vector<float> lum((size_t)d.Width * d.Height * 3);
-    double logSum = 0;
-    for (uint32_t y = 0; y < d.Height; y++)
+    w = d.Width, h = d.Height;
+    out.resize((size_t)w * h * ch);
+    for (uint32_t y = 0; y < h; y++)
     {
         const uint16_t* row = (const uint16_t*)((const uint8_t*)m.pData + (size_t)y * m.RowPitch);
-        for (uint32_t x = 0; x < d.Width; x++)
-        {
-            float* o = &lum[((size_t)y * d.Width + x) * 3];
-            for (int k = 0; k < 3; k++)
-                o[k] = std::max(0.0f, HalfToFloat(row[x * 4 + k]));
-            logSum += log(1e-4 + 0.2126 * o[0] + 0.7152 * o[1] + 0.0722 * o[2]);
-        }
+        for (size_t i = 0; i < (size_t)w * ch; i++)
+            out[(size_t)y * w * ch + i] = HalfToFloat(row[i]);
     }
     c->Unmap(st, 0);
     st->Release();
-    float scale = (float)(0.18 / exp(logSum / ((double)d.Width * d.Height)));
-    std::vector<uint8_t> rgb(lum.size());
-    for (size_t i = 0; i < lum.size(); i++)
+    return true;
+}
+
+static inline float Lum(const float* p) { return 0.2126f * p[0] + 0.7152f * p[1] + 0.0722f * p[2]; }
+
+// Exposure that maps the image's log-average luminance to 0.18.
+static float AutoExposure(const std::vector<float>& rgba)
+{
+    double logSum = 0;
+    size_t n = rgba.size() / 4, used = 0;
+    for (size_t i = 0; i < n; i++)
     {
-        float v = lum[i] * scale;
-        v = powf(v / (1.0f + v), 1.0f / 2.2f);
-        rgb[i] = (uint8_t)std::min(255.0f, v * 255.0f + 0.5f);
+        float l = Lum(&rgba[i * 4]);
+        if (l >= 0 && l < 1e30f)
+            logSum += log(1e-4 + l), used++;
     }
+    return used ? (float)(0.18 / exp(logSum / used)) : 1.0f;
+}
+
+static void SaveRgbaPng(const std::vector<float>& rgba, uint32_t w, uint32_t h, float exposure, const wchar_t* path)
+{
+    std::vector<uint8_t> rgb((size_t)w * h * 3);
+    for (size_t i = 0; i < (size_t)w * h; i++)
+        for (int k = 0; k < 3; k++)
+        {
+            float v = rgba[i * 4 + k];
+            v = (v >= 0 && v < 1e30f) ? v * exposure : (v != v ? 0.0f : 1e30f);
+            v = powf(v / (1.0f + v), 1.0f / 2.2f);
+            rgb[i * 3 + k] = (uint8_t)std::min(255.0f, v * 255.0f + 0.5f);
+        }
+    WritePng(path, rgb, w, h);
+}
+
+static void SaveSnap(ID3D11DeviceContext* c, ID3D11Resource* tex, const char* what)
+{
+    static int n;
+    std::vector<float> img;
+    uint32_t w, h;
+    if (!ReadTexture(c, tex, DXGI_FORMAT_R16G16B16A16_FLOAT, 4, img, w, h))
+        return;
     wchar_t path[MAX_PATH];
     swprintf_s(path, L"%ssnap_%d_%S.png", g_outDir, ++n, what);
-    bool ok = WritePng(path, rgb, d.Width, d.Height);
-    Log("Snap %d (%s, %ux%u): %s", n, what, d.Width, d.Height, ok ? "saved" : "write failed");
+    SaveRgbaPng(img, w, h, AutoExposure(img), path);
+    Log("Snap %d (%s, %ux%u) saved", n, what, w, h);
+}
+
+// One frame of DLSS diagnostics: value statistics of the game's colour and velocity and of the DLSS
+// output, plus input and output PNGs with the same exposure.
+static void Diagnose(ID3D11DeviceContext* c, ID3D11Resource* rColor, ID3D11Resource* rMv, ID3D11Resource* out)
+{
+    static int n;
+    n++;
+    std::vector<float> in, mv, o;
+    uint32_t w = 0, h = 0, w2, h2;
+    if (!ReadTexture(c, rColor, DXGI_FORMAT_R16G16B16A16_FLOAT, 4, in, w, h) ||
+        !ReadTexture(c, rMv, DXGI_FORMAT_R16G16_FLOAT, 2, mv, w2, h2) ||
+        !ReadTexture(c, out, DXGI_FORMAT_R16G16B16A16_FLOAT, 4, o, w2, h2))
+        return;
+    size_t px = (size_t)w * h, nan = 0, inf = 0, neg = 0, over100 = 0, over1k = 0, over10k = 0, oOver1k = 0, spikes = 0;
+    float maxIn = 0, maxOut = 0, maxMv = 0;
+    size_t maxInAt = 0, maxOutAt = 0, maxMvAt = 0;
+    for (size_t i = 0; i < px; i++)
+    {
+        for (int k = 0; k < 3; k++)
+        {
+            float v = in[i * 4 + k];
+            if (v != v)
+                nan++;
+            else if (v >= 65504.0f)
+                inf++;
+            else if (v < 0)
+                neg++;
+        }
+        float l = Lum(&in[i * 4]), lo = Lum(&o[i * 4]);
+        if (l == l && l < 65504.0f)
+        {
+            over100 += l > 100, over1k += l > 1000, over10k += l > 10000;
+            if (l > maxIn)
+                maxIn = l, maxInAt = i;
+        }
+        if (lo == lo)
+        {
+            oOver1k += lo > 1000;
+            if (lo > maxOut)
+                maxOut = lo, maxOutAt = i;
+        }
+        // Output much brighter than the brightest input pixel around it: a DLSS spike.
+        uint32_t x = (uint32_t)(i % w), y = (uint32_t)(i / w);
+        if (lo == lo && lo > 4.0f && x > 0 && y > 0 && x + 1 < w && y + 1 < h)
+        {
+            float nb = 0;
+            for (int dy = -1; dy <= 1; dy++)
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    float q = Lum(&in[((size_t)(y + dy) * w + x + dx) * 4]);
+                    if (q == q)
+                        nb = std::max(nb, q);
+                }
+            spikes += lo > 8.0f * nb + 1.0f;
+        }
+        float mx = fabsf(mv[i * 2] * g_cfg.mvScaleX * w), my = fabsf(mv[i * 2 + 1] * g_cfg.mvScaleY * h);
+        float m = std::max(mx, my);
+        if (m == m && m > maxMv)
+            maxMv = m, maxMvAt = i;
+    }
+    float exposure = AutoExposure(in);
+    Log("Diag %d %ux%u input: NaN %zu, >=65504 %zu, negative %zu channels; luminance >100 %zu, >1000 %zu, "
+        ">10000 %zu px, max %.1f at %zu,%zu", n, w, h, nan, inf, neg, over100, over1k, over10k, maxIn, maxInAt % w,
+        maxInAt / w);
+    Log("Diag %d output: luminance >1000 %zu px, max %.1f at %zu,%zu; spikes (out > 8x brightest input nearby) %zu; "
+        "max motion %.1f px at %zu,%zu; exposure %.4f; colour clamp %.0f", n, oOver1k, maxOut, maxOutAt % w,
+        maxOutAt / w, spikes, maxMv, maxMvAt % w, maxMvAt / w, exposure, g_cfg.colorClamp);
+    wchar_t path[MAX_PATH];
+    swprintf_s(path, L"%sdiag_%d_in.png", g_outDir, n);
+    SaveRgbaPng(in, w, h, exposure, path);
+    swprintf_s(path, L"%sdiag_%d_out.png", g_outDir, n);
+    SaveRgbaPng(o, w, h, exposure, path);
+    // Motion in pixels: hue = direction, brightness = log2 magnitude (1 px dim .. 4096 px full); white = >4096 px.
+    std::vector<uint8_t> rgb((size_t)w * h * 3);
+    for (size_t i = 0; i < px; i++)
+    {
+        float mx = mv[i * 2] * g_cfg.mvScaleX * w, my = mv[i * 2 + 1] * g_cfg.mvScaleY * h;
+        float m = sqrtf(mx * mx + my * my);
+        uint8_t* q = &rgb[i * 3];
+        if (!(m == m) || m > 4096.0f)
+        {
+            q[0] = q[1] = q[2] = 255;
+            continue;
+        }
+        float b = std::min(1.0f, std::max(0.0f, log2f(1.0f + m) / 12.0f));
+        float a = atan2f(my, mx) / 6.2831853f + 0.5f; // 0..1
+        float r = fabsf(a * 6 - 3) - 1, g = 2 - fabsf(a * 6 - 2), bl = 2 - fabsf(a * 6 - 4);
+        q[0] = (uint8_t)(255 * b * std::min(1.0f, std::max(0.0f, r)));
+        q[1] = (uint8_t)(255 * b * std::min(1.0f, std::max(0.0f, g)));
+        q[2] = (uint8_t)(255 * b * std::min(1.0f, std::max(0.0f, bl)));
+    }
+    swprintf_s(path, L"%sdiag_%d_motion.png", g_outDir, n);
+    WritePng(path, rgb, w, h);
 }
 
 // ================================================================== DLSS
 static volatile LONG g_enabled = 1;
-static volatile LONG g_wantSnap, g_wantReset, g_wantRecreate;
+static volatile LONG g_wantSnap, g_wantReset, g_wantRecreate, g_wantDiag;
 static bool g_ngxReady, g_ngxFailed;
 static NVSDK_NGX_Parameter* g_ngxCaps;   // capability parameters
 static NVSDK_NGX_Parameter* g_ngxParams; // create/evaluate parameters
 static ID3DDeviceContextState* g_modState;
 static ID3D11ComputeShader* g_csPrep;
+static ID3D11ComputeShader* g_csFinishObj;
+static ID3D11Buffer* g_prepCB;
 static int g_evalFailures;
 
 struct DlssView
@@ -949,13 +1074,14 @@ struct DlssView
     NVSDK_NGX_Handle* handle;
     ID3D11Texture2D *color, *mv, *depth, *out;
     ID3D11UnorderedAccessView* uav[3]; // depth, mv, color
+    ID3D11ShaderResourceView* outSrv;
     bool reset;
     uint64_t lastUse;
 };
 static DlssView g_views[4];
 static uint64_t g_frame;
 
-static volatile LONG64 g_nDlss, g_nFallback, g_nStaleJitter;
+static volatile LONG64 g_nDlss, g_nFallback, g_nStaleJitter, g_nCutResets, g_nNoTaaConsts;
 static char g_lastFallback[128];
 
 static void Fallback(const char* why)
@@ -1002,7 +1128,12 @@ static bool InitNgx(ID3D11DeviceContext* c)
         dev1->Release();
         return false;
     }
-    hr = dev1->CreateComputeShader(g_csPrepInputs, sizeof(g_csPrepInputs), nullptr, &g_csPrep);
+    D3D11_BUFFER_DESC cbd = {16, D3D11_USAGE_DYNAMIC, D3D11_BIND_CONSTANT_BUFFER, D3D11_CPU_ACCESS_WRITE, 0, 0};
+    hr = dev1->CreateBuffer(&cbd, nullptr, &g_prepCB);
+    if (SUCCEEDED(hr))
+        hr = dev1->CreateComputeShader(g_csPrepInputs, sizeof(g_csPrepInputs), nullptr, &g_csPrep);
+    if (SUCCEEDED(hr))
+        hr = dev1->CreateComputeShader(g_csFinish, sizeof(g_csFinish), nullptr, &g_csFinishObj);
     if (FAILED(hr))
     {
         Log("ERROR: input preparation shader creation failed %08lX", hr);
@@ -1055,7 +1186,7 @@ static void ReleaseView(DlssView& v)
 {
     if (v.handle)
         NVSDK_NGX_D3D11_ReleaseFeature(v.handle);
-    SafeRelease(v.color), SafeRelease(v.mv), SafeRelease(v.depth), SafeRelease(v.out);
+    SafeRelease(v.color), SafeRelease(v.mv), SafeRelease(v.depth), SafeRelease(v.out), SafeRelease(v.outSrv);
     for (auto& u : v.uav)
         SafeRelease(u);
     v = DlssView{};
@@ -1091,7 +1222,8 @@ static DlssView* GetView(ID3D11DeviceContext* c, uint32_t w, uint32_t h)
               tex(DXGI_FORMAT_R16G16B16A16_FLOAT, srv | uav, &slot->out) &&
               SUCCEEDED(dev->CreateUnorderedAccessView(slot->depth, nullptr, &slot->uav[0])) &&
               SUCCEEDED(dev->CreateUnorderedAccessView(slot->mv, nullptr, &slot->uav[1])) &&
-              SUCCEEDED(dev->CreateUnorderedAccessView(slot->color, nullptr, &slot->uav[2]));
+              SUCCEEDED(dev->CreateUnorderedAccessView(slot->color, nullptr, &slot->uav[2])) &&
+              SUCCEEDED(dev->CreateShaderResourceView(slot->out, nullptr, &slot->outSrv));
     dev->Release();
     if (!ok)
     {
@@ -1144,6 +1276,32 @@ static ID3D11Resource* ViewResource(ID3D11View* v, D3D11_TEXTURE2D_DESC* d)
 static bool FormatIn(DXGI_FORMAT f, DXGI_FORMAT a, DXGI_FORMAT b) { return f == a || f == b; }
 
 // Runs DLSS in place of the game's TAA dispatch. Returns false to let the game's TAA run.
+// The TAA shader multiplies its history by cb0[24].x (1 in normal frames). Reads it from the CPU copy of
+// the constant ring when cb0 lives there; returns -1 when it can't be read.
+static float TaaHistoryWeight(ID3D11DeviceContext1* c1, uint32_t w, uint32_t h)
+{
+    ID3D11Buffer* b = nullptr;
+    UINT first = 0, num = 0;
+    c1->CSGetConstantBuffers1(0, 1, &b, &first, &num);
+    if (!b)
+        return -1;
+    float r = -1;
+    for (int i = 0; i < g_mirrorCount; i++)
+    {
+        const Mirror& m = g_mirrors[i];
+        if (m.buf != b || (uint64_t)first * 16 + 25 * 16 > m.size)
+            continue;
+        const uint8_t* cb = m.mem + (size_t)first * 16;
+        uint32_t size[2];
+        memcpy(size, cb, 8);
+        if (size[0] == w && size[1] == h)
+            memcpy(&r, cb + 24 * 16, 4);
+        break;
+    }
+    b->Release();
+    return r;
+}
+
 static bool RunDlss(ID3D11DeviceContext* c, UINT gx, UINT gy)
 {
     g_frame++;
@@ -1223,6 +1381,14 @@ static bool RunDlss(ID3D11DeviceContext* c, UINT gx, UINT gy)
         lastSerial = js->serial;
 
         ID3D11ShaderResourceView* in[3] = {srv[0], srv[1], srv[3]}; // depth, velocity, colour
+        D3D11_MAPPED_SUBRESOURCE cm;
+        if (SUCCEEDED(c->Map(g_prepCB, 0, D3D11_MAP_WRITE_DISCARD, 0, &cm)))
+        {
+            float k[4] = {g_cfg.colorClamp, 0, 0, 0};
+            memcpy(cm.pData, k, sizeof(k));
+            c->Unmap(g_prepCB, 0);
+        }
+        c->CSSetConstantBuffers(0, 1, &g_prepCB);
         c->CSSetShader(g_csPrep, nullptr, 0);
         c->CSSetShaderResources(0, 3, in);
         c->CSSetUnorderedAccessViews(0, 3, v->uav, nullptr);
@@ -1235,6 +1401,20 @@ static bool RunDlss(ID3D11DeviceContext* c, UINT gx, UINT gy)
 
         if (InterlockedExchange(&g_wantReset, 0))
             v->reset = true;
+        // Camera cuts: the game drops its TAA history by setting the history weight to 0.
+        float hw = TaaHistoryWeight(c1, w, h);
+        static float lastHw = 1.0f;
+        static int hwLogs;
+        if (hw < 0)
+            g_nNoTaaConsts++;
+        else
+        {
+            if (hw != lastHw && hwLogs < 40)
+                hwLogs++, Log("TAA history weight %.4f -> %.4f", lastHw, hw);
+            lastHw = hw;
+            if (hw < 0.5f && !v->reset)
+                v->reset = true, g_nCutResets++;
+        }
         NVSDK_NGX_D3D11_DLSS_Eval_Params ep = {};
         ep.Feature.pInColor = v->color;
         ep.Feature.pInOutput = v->out;
@@ -1249,7 +1429,16 @@ static bool RunDlss(ID3D11DeviceContext* c, UINT gx, UINT gy)
         NVSDK_NGX_Result r = NGX_D3D11_EVALUATE_DLSS_EXT(c, v->handle, g_ngxParams, &ep);
         if (NVSDK_NGX_SUCCEED(r))
         {
-            c->CopyResource(rOut, v->out);
+            // Into the game's TAA output UAV (still bound at u2 in the game's state), alpha = red like TAA.
+            c->CSSetShader(g_csFinishObj, nullptr, 0);
+            c->CSSetShaderResources(0, 1, &v->outSrv);
+            c->CSSetUnorderedAccessViews(0, 1, &uav, nullptr);
+            ((PFN_Dispatch)g_tmplImm.orig[C_Dispatch])(c, (w + 7) / 8, (h + 7) / 8, 1);
+            ID3D11ShaderResourceView* ns = nullptr;
+            ID3D11UnorderedAccessView* nu = nullptr;
+            c->CSSetShaderResources(0, 1, &ns);
+            c->CSSetUnorderedAccessViews(0, 1, &nu, nullptr);
+            c->CSSetShader(nullptr, nullptr, 0);
             v->reset = false;
             g_evalFailures = 0;
             ok = true;
@@ -1277,6 +1466,11 @@ static bool RunDlss(ID3D11DeviceContext* c, UINT gx, UINT gy)
         gameState->Release();
     }
     SafeRelease(c1);
+    if (ok && g_wantDiag > 0)
+    {
+        InterlockedDecrement(&g_wantDiag);
+        Diagnose(c, rColor, rMv, rOut);
+    }
     if (ok && snap)
         SaveSnap(c, rOut, "dlss");
     else if (snap)
@@ -1331,8 +1525,10 @@ static void LogStatus()
         if (s.serial && (!newest || s.serial > newest->serial))
             newest = &s;
     Log("Status: DLSS %s, %lld DLSS frames (+%lld), %lld game-TAA frames (+%lld), %lld stale jitter, "
-        "%lld KB constants mirrored; newest view %ux%u jitter z %.6f %.6f",
-        g_enabled ? "on" : "off", d, d - ld, f, f - lf, (LONG64)g_nStaleJitter, (LONG64)(g_flushedBytes / 1024),
+        "%lld camera-cut resets, %lld frames without TAA constants, %lld KB constants mirrored; newest view %ux%u "
+        "jitter z %.6f %.6f",
+        g_enabled ? "on" : "off", d, d - ld, f, f - lf, (LONG64)g_nStaleJitter, (LONG64)g_nCutResets,
+        (LONG64)g_nNoTaaConsts, (LONG64)(g_flushedBytes / 1024),
         newest ? newest->w : 0, newest ? newest->h : 0, newest ? newest->row6z : 0, newest ? newest->row7z : 0);
     ld = d, lf = f;
 }
@@ -1357,6 +1553,11 @@ static void RunCommand(const char* line)
         SetEnabled(!g_enabled);
     else if (!_stricmp(line, "snap"))
         InterlockedExchange(&g_wantSnap, 1);
+    else if (!_strnicmp(line, "diag", 4))
+    {
+        int n = atoi(line + 4);
+        InterlockedExchange(&g_wantDiag, n > 0 ? std::min(n, 20) : 1);
+    }
     else if (!_stricmp(line, "reset"))
         InterlockedExchange(&g_wantReset, 1);
     else if (!_stricmp(line, "status"))
@@ -1368,11 +1569,12 @@ static void RunCommand(const char* line)
         LoadConfig(false);
         if (preset != g_cfg.preset || flags != g_cfg.createFlags)
             InterlockedExchange(&g_wantRecreate, 1);
-        Log("Config reloaded: preset %d flags %X MV scale %.3f %.3f jitter scale %.3f %.3f", g_cfg.preset,
-            g_cfg.createFlags, g_cfg.mvScaleX, g_cfg.mvScaleY, g_cfg.jitterScaleX, g_cfg.jitterScaleY);
+        Log("Config reloaded: preset %d flags %X MV scale %.3f %.3f jitter scale %.3f %.3f colour clamp %.1f",
+            g_cfg.preset, g_cfg.createFlags, g_cfg.mvScaleX, g_cfg.mvScaleY, g_cfg.jitterScaleX, g_cfg.jitterScaleY,
+            g_cfg.colorClamp);
     }
     else
-        Log("Unknown command (on, off, toggle, snap, reset, status, reload)");
+        Log("Unknown command (on, off, toggle, snap, diag [n], reset, status, reload)");
 }
 
 static void PollCommandFile()

@@ -25,6 +25,12 @@ Uninstall: delete those three files and the `NFSHeatDLSS` folder.
   scales apply at once, preset and flags rebuild the DLSS feature).
 
 The first frame with DLSS stalls for a few seconds while NGX loads (once per game start).
+Before DLSS, the game's colour and motion vectors are cleaned: NaN/Inf removed, negative colour set
+to 0, motion clamped to +-4 NDC (the game writes garbage velocities near the screen edges at speed,
+which made DLSS draw white squares). The result goes back with alpha = red, like the game's TAA.
+
+`diag [n]` (command file) saves n frames of statistics plus input, output and motion PNGs.
+
 If anything the mod needs is missing (TAA off, unexpected formats, no jitter found, DLSS error),
 it lets the game's TAA run for that frame and logs why.
 
