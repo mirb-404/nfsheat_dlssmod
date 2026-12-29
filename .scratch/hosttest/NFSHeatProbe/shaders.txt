@@ -1,7 +1,0 @@
-VS a3e0ea76dfe7a5c1 size=684
-  target=0500 creator=Microsoft (R) HLSL Shader Compiler 10.1
-PS b5cf08166525b19c size=608
-  target=0500 creator=Microsoft (R) HLSL Shader Compiler 10.1
-  b0 C (type=0 dim=0 ret=0)
-  cbuffer C size=16 vars=1
-    +0     16   v
