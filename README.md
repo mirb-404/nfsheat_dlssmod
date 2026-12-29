@@ -1,3 +1,4 @@
+
 # NFS Heat DLSS
 
 NVIDIA DLSS Super Resolution and DLAA for **Need for Speed Heat** (DirectX 11).
@@ -8,6 +9,8 @@ The game only ships its own temporal AA (TAA). This mod replaces that TAA pass w
 DLSS the game's own colour, depth, motion vectors and camera jitter, and either writes the result back
 where the TAA output went (DLAA) or upscales the low-resolution image to your screen resolution
 (DLSS). Post-processing, HUD and menus stay the game's own.
+
+<img width="597" height="335" alt="images" src="https://github.com/user-attachments/assets/0bf24adb-10c3-4cc8-b6a2-4a9eed740ac2" />
 
 ## Features
 
