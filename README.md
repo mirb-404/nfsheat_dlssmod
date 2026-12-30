@@ -38,6 +38,11 @@ top, to cut input lag.
 - Cleans the game's motion data before DLSS sees it, so fast driving and nitrous stay artifact free.
 - A log with what the mod does, its GPU cost and FPS per mode.
 
+<p align="center">
+  <img src="docs/images/menu.png" width="800" alt="The mod menu in game, opened with the Home key" /><br />
+  <em>Press <b>Home</b> in gameplay to open the mod menu: DLSS mode and FPS, frame time and Reflex latency, then the settings.</em>
+</p>
+
 ## Requirements
 
 - An NVIDIA RTX GPU and a current driver (Reflex comes with the driver; nothing extra to install).
@@ -82,10 +87,6 @@ To uninstall, delete `dinput8.dll`, `NFSHeatDLSS.ini`, `nvngx_dlss.dll` and the 
 
 Game keys are blocked while the menu is open. The menu closes by itself during loading screens and
 after 60 seconds without a key.
-
-<p align="center">
-  <img src="docs/images/menu.png" width="800" alt="The Home menu in game: DLSS mode and FPS, frame time and Reflex latency, then the settings" />
-</p>
 
 ## DLSS and Upscaling: what each switch does
 
