@@ -8,8 +8,8 @@ By **mirb-404**.
 The game only ships its own temporal AA (TAA). This mod replaces that TAA pass with DLSS. It feeds
 DLSS the game's own colour, depth, motion vectors and camera jitter, and either writes the result back
 where the TAA output went (DLAA) or upscales the low-resolution image to your screen resolution
-(DLSS). Post-processing, HUD and menus stay the game's own. NVIDIA Reflex is added the way games
-with built-in Reflex do it, to cut input lag.
+(DLSS). Post-processing, HUD and menus stay the game's own. NVIDIA Reflex Low Latency is added on
+top, to cut input lag.
 
 <table>
   <tr>
@@ -89,15 +89,19 @@ Without Reflex, the CPU prepares frames ahead of the GPU and they wait in a queu
 was decided from input read several frames ago. Reflex holds the CPU back just enough that each
 frame reaches the GPU as soon as the GPU is free, so the queue stays empty.
 
-The mod adds it the way games with built-in Reflex do:
+What the mod does:
 
-- The Reflex sleep (`NvAPI_D3D_Sleep`) runs at the start of the game's own frame, right before the
-  game reads input. The mod finds that point by itself: it watches the game's input and window
-  message calls and picks the one that starts each frame on the game thread.
-- It sends the full set of Reflex latency markers (simulation, render submit, present), so the
-  driver can tune its sleep and report the latency.
-- With the default `ReflexSleep=1` (auto), the mod spends the first 16 s of driving comparing a
-  sleep on the game thread with a sleep after Present, and keeps the one with lower measured latency.
+- It turns on Reflex Low Latency mode for the game (and boost, if chosen) and calls the Reflex sleep
+  (`NvAPI_D3D_Sleep`) once per frame, with Reflex latency markers (simulation, render submit,
+  present) so the driver can pace frames and report latency.
+- **Current state in NFS Heat: the sleep runs on the render thread, right after each frame is
+  presented.** That is the mod's fallback, and it works.
+- The mod also contains the "native" variant that games with built-in Reflex use: the sleep at the
+  start of the game's own frame, right before the game reads input. It finds that point by watching
+  the game's input and window-message calls. In NFS Heat it has **not found that point yet** (every
+  log line says `frame start render thread`), so the native variant is not active there yet. When it
+  does find it, the default `ReflexSleep=1` (auto) compares both variants for 16 s of driving and
+  keeps the one with lower measured latency.
 
 In the menu:
 
@@ -106,14 +110,17 @@ In the menu:
 | NVIDIA Reflex | off, on, on + boost (boost keeps the GPU at full clocks: a little lower latency, more power) |
 | Reflex sleep | auto, game thread, render thread, driver |
 
-The second line of the menu shows `Frame time` and `Input->GPU`: the driver's measured time from the
-game reading input to the GPU finishing that frame. Change a setting and watch both numbers for a few
-seconds to compare.
+The second line of the menu shows `Frame time` and `Input->GPU`. `Frame time` is exact. `Input->GPU`
+is the driver's measured time from the start of a frame to the GPU finishing it; while the sleep runs
+on the render thread (the current state in NFS Heat) that start is the render thread's, not the
+moment the game read input, so the number reads lower than the real input lag. Use it to compare
+settings with each other, not as an absolute value. Frame time is the reliable number for now.
 
 Reflex helps most when the GPU is the bottleneck (high settings, high resolution, DLAA). When the CPU
-is the bottleneck there is little queue to remove, and frame rate stays the same. In a test program
-built like Frostbite (game thread plus render thread) and limited by the GPU to 27 FPS, input to GPU
-done went from 182 ms with Reflex off to 46 ms with Reflex on.
+is the bottleneck there is little queue to remove, and frame rate stays the same. These are results
+from a test program built like Frostbite (game thread plus render thread), limited by the GPU to
+27 FPS, not from the game: input to GPU done was 182 ms with Reflex off, 77-124 ms with the sleep
+after Present, and 46 ms with the native variant (sleep at the start of the game thread's frame).
 
 Every status line in the log has a `Reflex:` entry with the driver state, where the sleep runs and
 the latency report.
@@ -147,7 +154,7 @@ Every status line in `NFSHeatDLSS\NFSHeatDLSS.log` shows the measured cost and t
 - **Menu shows "NVIDIA Reflex on (unavailable)"**: the driver did not turn Reflex on. Update the
   NVIDIA driver; the log line `Reflex: NVAPI ...` says whether NVAPI loaded.
 - **Menu shows "Reflex sleep game thread (not found)"**: the mod has not found the game's frame start
-  yet (it needs a few seconds of steady play). Use auto or render thread.
+  (so far it never does in NFS Heat). Use auto or render thread.
 - **Game crashes at startup after updating**: set `Reflex=0` and `ReflexSleep=0` in
   `NFSHeatDLSS.ini`. That turns off the hooks Reflex needs; DLSS keeps working.
 
@@ -172,9 +179,10 @@ Need for Speed Heat uses Frostbite on D3D11, with everything on the immediate co
 6. **Menu.** Drawn by a compute shader straight into the game's final image.
 7. **Reflex.** NVAPI is loaded from the driver. MinHook hooks Present inside `dxgi.dll` and the
    game's input and message functions (PeekMessage, raw input, XInput, DirectInput). The call that
-   starts each game-thread frame is found by counting call bursts per presented frame; the Reflex
-   sleep and simulation markers go there, render-submit markers at the render thread's first D3D
-   call, present markers around Present.
+   starts each game-thread frame is looked for by counting call bursts per presented frame; when one
+   is found, the Reflex sleep and simulation markers go there, otherwise right after Present.
+   Render-submit markers go at the render thread's first D3D call, present markers around Present.
+   In NFS Heat no game-thread frame start has been found yet, so the sleep runs after Present.
 
 Details: [`mod/README.md`](mod/README.md) and the header of
 [`mod/src/dlssmod.cpp`](mod/src/dlssmod.cpp).
