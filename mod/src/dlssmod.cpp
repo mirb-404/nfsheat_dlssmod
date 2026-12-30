@@ -36,8 +36,9 @@
 #include "final_sdr_cs.h"   // g_csFinalPassSdr (final.hlsl with SDR=1)
 #include "overlay_cs.h"     // g_csOverlay (fxc output of overlay.hlsl)
 #include "font.h"           // kFontAtlas (from GRB-DLSS)
+#include "minhook/include/MinHook.h" // inline detours (Present, input functions)
 
-#define MOD_VERSION "0.4.4"
+#define MOD_VERSION "0.5.0"
 
 // ================================================================== proxy exports
 extern "C" void* g_thunkTargets[32];
@@ -138,6 +139,9 @@ struct Config
     float colorClamp = 0.0f;    // cap on colour channels fed to DLSS (0 = only the f16 range)
     int ngxLogging = 1;         // 0 off, 1 on, 2 verbose
     int statsEverySec = 10;
+    int reflex = 1;             // NVIDIA Reflex Low Latency: 0 off, 1 on, 2 on + boost
+    int reflexMarkerOpt = 1;    // let the driver use the latency markers to optimize
+    int reflexSleep = 1;        // where Reflex sleeps: 1 auto, 2 after Present, 3 game thread, 0 driver only
 };
 static Config g_cfg;
 static wchar_t g_iniPath[MAX_PATH];
@@ -183,6 +187,9 @@ static void LoadConfig(bool startup)
     c.colorClamp = IniFloat(L"ColorClamp", c.colorClamp);
     c.ngxLogging = IniInt(L"NGXLogging", c.ngxLogging);
     c.statsEverySec = IniInt(L"StatsEverySec", c.statsEverySec);
+    c.reflex = std::min(std::max(IniInt(L"Reflex", c.reflex), 0), 2);
+    c.reflexMarkerOpt = IniInt(L"ReflexMarkerOptimize", c.reflexMarkerOpt);
+    c.reflexSleep = std::min(std::max(IniInt(L"ReflexSleep", c.reflexSleep), 0), 3);
     wchar_t tw[512];
     GetPrivateProfileStringW(L"DLSS", L"TAAShaders", L"", tw, 512, g_iniPath);
     if (startup && tw[0])
@@ -526,9 +533,14 @@ struct CtxTemplate
 };
 static CtxTemplate g_tmplImm;
 
+static volatile bool g_rsPending; // Reflex: the render thread's next D3D call starts a new frame
+static void ReflexRenderStart();
+
 static HRESULT STDMETHODCALLTYPE Hk_Map(ID3D11DeviceContext* c, ID3D11Resource* r, UINT sub, D3D11_MAP type, UINT flags,
                                         D3D11_MAPPED_SUBRESOURCE* m)
 {
+    if (g_rsPending)
+        ReflexRenderStart();
     HRESULT hr = ((PFN_Map)g_tmplImm.orig[C_Map])(c, r, sub, type, flags, m);
     if (FAILED(hr) || !m || !m->pData || sub != 0 || t_inMod)
         return hr;
@@ -727,6 +739,24 @@ struct FpsBucket
 static FpsBucket g_fps[16];
 static int g_fpsCount;
 static volatile float g_fpsNow; // smoothed, for the menu
+static volatile float g_ftAvg, g_ftMax; // frame time (ms) over the last 0.5 s, for the menu
+static volatile float g_latNow;         // Reflex input -> GPU done (ms), for the menu (0 = none)
+static volatile LONG64 g_presents;      // Present calls seen by the Reflex hook
+
+// One frame interval (s). Fed from Present when it is hooked, else from the TAA pass.
+static void NoteFrameTime(double dt)
+{
+    static double sum, worst, start;
+    static int n;
+    if (dt <= 0 || dt > 0.25)
+        return;
+    sum += dt, n++, worst = std::max(worst, dt);
+    double t = NowSec();
+    if (t - start < 0.5)
+        return;
+    g_ftAvg = (float)(sum / n * 1000), g_ftMax = (float)(worst * 1000);
+    sum = worst = 0, n = 0, start = t;
+}
 static SRWLOCK g_fpsLock = SRWLOCK_INIT;
 
 static void NoteFrame(int mode, uint32_t w, uint32_t h)
@@ -736,6 +766,8 @@ static void NoteFrame(int mode, uint32_t w, uint32_t h)
     static uint32_t lastW, lastH;
     double t = NowSec(), dt = t - last;
     last = t;
+    if (!g_presents)
+        NoteFrameTime(dt);
     if (mode != lastMode || w != lastW || h != lastH)
     {
         lastMode = mode, lastW = w, lastH = h, settleUntil = t + 1.0;
@@ -794,8 +826,756 @@ static void LogFps()
     ReleaseSRWLockShared(&g_fpsLock);
 }
 
+// ------------------------------------------------------------------ NVIDIA Reflex
+// Native-style Reflex: what a game with built-in Reflex does, done from outside.
+//  - NvAPI_D3D_SetSleepMode turns low latency mode (and boost) on for the game's device.
+//  - NvAPI_D3D_Sleep runs once per frame at the start of the game's simulation frame, before input is
+//    read. The mod hooks the functions the game calls to read input or pump window messages
+//    (PeekMessage, raw input, XInput, DirectInput), measures which of them starts each frame on the
+//    game thread (one burst of calls per presented frame, on a thread that is not the render thread)
+//    and marks the simulation start there. Reflex then sleeps either there (as a game with built-in
+//    Reflex does) or right after Present on the render thread: with ReflexSleep=1 the mod measures
+//    both in play (driver latency report, input to GPU done) and keeps the lower one. Until a frame
+//    start qualifies it sleeps after Present.
+//  - Latency markers: SIMULATION_START and INPUT_SAMPLE at that point; SIMULATION_END when the game
+//    thread starts its next frame (it has handed the last one to the render thread) or when the render
+//    thread starts on it, whichever is first; RENDERSUBMIT_START at the render thread's first D3D call
+//    of the frame; RENDERSUBMIT_END and
+//    PRESENT_START/END around Present. Present is hooked by an inline detour of dxgi.dll's code (not
+//    the swap-chain vtable, which the Steam overlay also patches: two vtable hooks call each other).
+// NVAPI is loaded at run time from the driver's nvapi64.dll; struct layouts and interface IDs are those
+// of NVIDIA's public NVAPI SDK (nvapi.h / nvapi_interface.h).
+namespace nv
+{
+struct SleepModeParams // NV_SET_SLEEP_MODE_PARAMS_V1
+{
+    uint32_t version;
+    uint8_t lowLatencyMode, lowLatencyBoost;
+    uint32_t minimumIntervalUs;
+    uint8_t useMarkersToOptimize, useMinQueueTime;
+    uint8_t rsvd[30];
+};
+struct SleepStatusParams // NV_GET_SLEEP_STATUS_PARAMS_V1
+{
+    uint32_t version;
+    uint8_t lowLatencyMode, fsVrr, cplVsyncOn;
+    uint32_t sleepIntervalUs;
+    uint8_t useGameSleep, fullscreenIFlip, fgMultiplier, dfgControl;
+    uint32_t dfgFrameTimeTargetUs;
+    uint8_t rsvd[114];
+};
+enum { SIMULATION_START, SIMULATION_END, RENDERSUBMIT_START, RENDERSUBMIT_END, PRESENT_START, PRESENT_END,
+       INPUT_SAMPLE };
+struct MarkerParams // NV_LATENCY_MARKER_PARAMS_V1
+{
+    uint32_t version;
+    uint64_t frameID;
+    int markerType;
+    uint64_t rsvd0;
+    uint8_t rsvd[56];
+};
+struct LatencyResult // NV_LATENCY_RESULT_PARAMS_V1
+{
+    uint32_t version;
+    struct FrameReport
+    {
+        uint64_t frameID, inputSampleTime, simStartTime, simEndTime, renderSubmitStartTime, renderSubmitEndTime,
+            presentStartTime, presentEndTime, driverStartTime, driverEndTime, osRenderQueueStartTime,
+            osRenderQueueEndTime, gpuRenderStartTime, gpuRenderEndTime;
+        uint32_t gpuActiveRenderTimeUs, gpuFrameTimeUs;
+        uint64_t cameraConstructedTime;
+        uint32_t crossAdapterCopyTimeUs, aiFrameTimeUs;
+        uint8_t rsvd[104];
+    } frameReport[64];
+    uint8_t rsvd[32];
+};
+template <class T> static uint32_t Ver(uint32_t v) { return (uint32_t)sizeof(T) | (v << 16); } // MAKE_NVAPI_VERSION
+typedef void*(__cdecl* PFN_QueryInterface)(uint32_t id);
+typedef int(__cdecl* PFN_Initialize)();
+typedef int(__cdecl* PFN_SetSleepMode)(IUnknown*, SleepModeParams*);
+typedef int(__cdecl* PFN_GetSleepStatus)(IUnknown*, SleepStatusParams*);
+typedef int(__cdecl* PFN_Sleep)(IUnknown*);
+typedef int(__cdecl* PFN_SetLatencyMarker)(IUnknown*, MarkerParams*);
+typedef int(__cdecl* PFN_GetLatency)(IUnknown*, LatencyResult*);
+static PFN_SetSleepMode SetSleepMode;
+static PFN_GetSleepStatus GetSleepStatus;
+static PFN_Sleep Sleep;
+static PFN_SetLatencyMarker SetLatencyMarker;
+static PFN_GetLatency GetLatency;
+} // namespace nv
+
+static INIT_ONCE g_nvapiOnce = INIT_ONCE_STATIC_INIT;
+static bool g_nvapiOk;
+static ID3D11Device* volatile g_reflexDev; // the game's device (AddRef'd), set once from the render thread
+static int g_reflexApplied = -1;           // mode last applied (-1 = none yet)
+static volatile LONG g_reflexActive;       // driver reports low latency mode on
+
+static BOOL CALLBACK InitNvapiOnce(PINIT_ONCE, PVOID, PVOID*)
+{
+    HMODULE m = LoadLibraryW(L"nvapi64.dll");
+    auto qi = m ? (nv::PFN_QueryInterface)GetProcAddress(m, "nvapi_QueryInterface") : nullptr;
+    auto init = qi ? (nv::PFN_Initialize)qi(0x0150e828) : nullptr;
+    int st = init ? init() : -1;
+    if (st == 0)
+    {
+        nv::SetSleepMode = (nv::PFN_SetSleepMode)qi(0xac1ca9e0);
+        nv::GetSleepStatus = (nv::PFN_GetSleepStatus)qi(0xaef96ca1);
+        nv::Sleep = (nv::PFN_Sleep)qi(0x852cd1d2);
+        nv::SetLatencyMarker = (nv::PFN_SetLatencyMarker)qi(0xd9984c05);
+        nv::GetLatency = (nv::PFN_GetLatency)qi(0x1a587f9c);
+    }
+    g_nvapiOk = nv::SetSleepMode && nv::GetSleepStatus && nv::Sleep && nv::SetLatencyMarker && nv::GetLatency;
+    Log("Reflex: NVAPI %s (nvapi64.dll %s, init %d)", g_nvapiOk ? "ready" : "not available", m ? "found" : "missing", st);
+    return TRUE;
+}
+
+static bool InitNvapi()
+{
+    InitOnceExecuteOnce(&g_nvapiOnce, InitNvapiOnce, nullptr, nullptr);
+    return g_nvapiOk;
+}
+
+// The device Reflex talks to: the one whose immediate context runs the game's frame.
+static void ReflexSetDevice(ID3D11Device* d)
+{
+    if (g_reflexDev || !d || !InitNvapi())
+        return;
+    d->AddRef();
+    if (InterlockedCompareExchangePointer((void* volatile*)&g_reflexDev, d, nullptr) != nullptr)
+        d->Release();
+    else
+        Log("Reflex: game device %p", d);
+}
+
+static void Marker(int type, uint64_t frame)
+{
+    nv::MarkerParams p = {};
+    p.version = nv::Ver<nv::MarkerParams>(1);
+    p.frameID = frame;
+    p.markerType = type;
+    nv::SetLatencyMarker(g_reflexDev, &p);
+}
+
+static bool ReflexStatus(nv::SleepStatusParams& s)
+{
+    memset(&s, 0, sizeof(s));
+    s.version = nv::Ver<nv::SleepStatusParams>(1);
+    return g_reflexDev && g_nvapiOk && nv::GetSleepStatus(g_reflexDev, &s) == 0;
+}
+
+// Render thread, once per frame (cheap when nothing changed).
+static void ApplyReflex()
+{
+    int want = g_cfg.reflex;
+    want |= g_cfg.reflexMarkerOpt << 4; // re-apply when either changes
+    if (want == g_reflexApplied || !g_reflexDev)
+        return;
+    g_reflexApplied = want;
+    want &= 15;
+    nv::SleepModeParams p = {};
+    p.version = nv::Ver<nv::SleepModeParams>(1);
+    p.lowLatencyMode = want >= 1;
+    p.lowLatencyBoost = want == 2;
+    p.useMarkersToOptimize = g_cfg.reflexMarkerOpt != 0;
+    int st = nv::SetSleepMode(g_reflexDev, &p);
+
+    nv::SleepStatusParams s;
+    bool got = ReflexStatus(s);
+    InterlockedExchange(&g_reflexActive, got && s.lowLatencyMode);
+    Log("Reflex: %s requested -> SetSleepMode %d; driver low latency %s%s", want == 2 ? "on + boost" : want ? "on" : "off",
+        st, !got ? "unknown" : s.lowLatencyMode ? "on" : "off", got && s.cplVsyncOn ? " (control panel forces VSync on)" : "");
+}
+
+// ---- frame ids and sleep sites
+// One id per simulation frame, handed out where the frame starts. The render thread adopts the newest
+// ended one when it starts submitting (or the running one, if the game thread has not started the next
+// frame yet); a render frame that finds no new simulation frame gets no markers.
+static volatile LONG64 g_simId;    // newest simulation frame started
+static volatile LONG64 g_simEnded; // newest simulation frame with SIMULATION_END sent
+static uint64_t g_renderId;        // render thread: frame being submitted
+static bool g_renderValid;         // render thread: markers are being sent for g_renderId
+static volatile DWORD g_ctxTid;    // thread that drives the immediate context
+static volatile DWORD g_presentTid;
+static double g_lastPresentAt;
+static volatile double g_presentDt = 1.0 / 60; // smoothed present interval
+static volatile double g_burstGap = 0.004;      // a call after this much quiet starts a new burst
+
+enum { kSrcPeekW, kSrcPeekA, kSrcRawData, kSrcRawBuffer, kSrcXInput, kSrcDiState, kSrcDiData, kSrcCount };
+static const char* const kSrcNames[] = {"PeekMessageW", "PeekMessageA", "GetRawInputData", "GetRawInputBuffer",
+                                        "XInputGetState", "DirectInput GetDeviceState",
+                                        "DirectInput GetDeviceData"};
+struct SrcStat
+{
+    volatile DWORD tid;
+    double last;
+    volatile LONG64 calls, bursts;
+    LONG64 seenBursts; // evaluator snapshot
+    int goodWindows;   // consecutive windows with one burst per present
+};
+static const int kSrcThreads = 16;
+static SrcStat g_src[kSrcCount][kSrcThreads];
+static volatile LONG g_simSrc = -1, g_simSlot = -1; // chosen frame start (-1 = none: the render thread's)
+static volatile LONG g_sleepGame; // 1: Reflex sleeps at the game thread's frame start, 0: after Present
+
+static double g_sleepMs; // time spent in NvAPI_D3D_Sleep since the last status (one thread at a time)
+static int g_sleepN;
+static void SimEnd(uint64_t id) // SIMULATION_END once per frame, from whichever thread gets there first
+{
+    for (LONG64 cur = g_simEnded; (uint64_t)cur < id; cur = g_simEnded)
+        if (InterlockedCompareExchange64(&g_simEnded, (LONG64)id, cur) == cur)
+        {
+            Marker(nv::SIMULATION_END, id);
+            return;
+        }
+}
+
+static void ReflexSleep()
+{
+    double t0 = NowSec();
+    nv::Sleep(g_reflexDev);
+    g_sleepMs += (NowSec() - t0) * 1000, g_sleepN++;
+}
+
+// A simulation frame starts: on the game thread once it is known (where the game reads input), else on
+// the render thread after Present. `sleep`: Reflex sleeps here first.
+static void SimFrameStart(bool gameThread, bool sleep)
+{
+    if (gameThread && g_simId)
+        SimEnd((uint64_t)g_simId); // the previous frame went to the render thread
+    if (sleep)
+        ReflexSleep();
+    uint64_t id = (uint64_t)InterlockedIncrement64(&g_simId);
+    Marker(nv::SIMULATION_START, id);
+    Marker(nv::INPUT_SAMPLE, id);
+}
+
+// Called first thing in every hooked input / message function.
+static void FrameSource(int src)
+{
+    if (!g_reflexDev || t_inMod)
+        return;
+    DWORD tid = GetCurrentThreadId();
+    SrcStat* row = g_src[src];
+    int k = 0;
+    for (; k < kSrcThreads; k++)
+        if (row[k].tid == tid || (!row[k].tid && InterlockedCompareExchange(&row[k].tid, tid, 0) == 0))
+            break;
+    if (k == kSrcThreads)
+        return;
+    SrcStat& s = row[k];
+    double t = NowSec();
+    bool burst = t - s.last > g_burstGap;
+    s.last = t;
+    s.calls++;
+    if (!burst)
+        return;
+    s.bursts++;
+    if (g_simSrc == src && g_simSlot == k)
+    {
+        SimFrameStart(true, g_sleepGame != 0);
+        s.last = NowSec(); // the sleep itself is not quiet time of the game
+    }
+}
+
+// Driver latency report: average input (simulation start) -> GPU done over the newest 64 frames
+// (only frames from minId on).
+static nv::LatencyResult g_lr; // boot thread only
+static int LatencyReport(double* sim, double* render, double* gpu, double* total, uint64_t minId = 0)
+{
+    memset(&g_lr, 0, sizeof(g_lr));
+    g_lr.version = nv::Ver<nv::LatencyResult>(1);
+    double s = 0, r = 0, g = 0, a = 0;
+    int n = 0;
+    if (g_reflexDev && nv::GetLatency(g_reflexDev, &g_lr) == 0)
+        for (auto& f : g_lr.frameReport)
+            if (f.frameID >= minId && f.simStartTime && f.gpuRenderEndTime > f.simStartTime &&
+                f.presentEndTime >= f.simStartTime)
+            {
+                s += (double)(f.simEndTime - f.simStartTime), r += (double)(f.presentStartTime - f.renderSubmitStartTime);
+                a += (double)(f.gpuRenderEndTime - f.simStartTime), g += f.gpuActiveRenderTimeUs, n++;
+            }
+    double k = n ? 1.0 / n / 1000 : 0; // us -> ms
+    if (sim)
+        *sim = s * k, *render = r * k, *gpu = g * k;
+    *total = a * k;
+    return n;
+}
+
+// Where Reflex sleeps. ReflexSleep=1 (auto) compares both sites in play: 4 rounds of 4 s alternating
+// game thread / after Present (2 s to settle, 2 s measured), then keeps the one with lower latency
+// unless it costs frame rate. Runs again when the frame start changes, or on command "reflextune".
+static int g_tuneStep = -1;
+static bool g_tuned, g_tunedGame;
+static double g_tuneLat[2], g_tuneFps[2];
+static uint64_t g_tuneFrom; // first frame id of the window being measured
+static int g_tuneN[2];
+
+static void SetSleepSite()
+{
+    int m = g_cfg.reflexSleep;
+    bool game = g_simSrc >= 0 && (m == 3 || (m == 1 && (g_tuneStep >= 0 ? (g_tuneStep / 2) % 2 == 0 : g_tunedGame)));
+    InterlockedExchange(&g_sleepGame, game);
+}
+
+static void ReflexTuneTick(bool valid, double fps) // every 2 s
+{
+    if (g_cfg.reflexSleep != 1 || g_simSrc < 0 || !g_cfg.reflex)
+        g_tuneStep = -1;
+    else if (!valid)
+    {
+        if (g_tuneStep > 0)
+            g_tuneStep = 0, memset(g_tuneN, 0, sizeof(g_tuneN)), memset(g_tuneLat, 0, sizeof(g_tuneLat)),
+            memset(g_tuneFps, 0, sizeof(g_tuneFps)); // loading or paused: start over
+    }
+    else if (g_tuneStep < 0 && !g_tuned)
+    {
+        g_tuneStep = 0;
+        memset(g_tuneN, 0, sizeof(g_tuneN)), memset(g_tuneLat, 0, sizeof(g_tuneLat)), memset(g_tuneFps, 0, sizeof(g_tuneFps));
+        Log("Reflex: comparing sleep on the game thread and after Present (16 s)");
+    }
+    else if (g_tuneStep >= 0)
+    {
+        int site = (g_tuneStep / 2) % 2; // 0 game thread, 1 after Present
+        double lat = 0;
+        if (g_tuneStep % 2 == 1 && LatencyReport(nullptr, nullptr, nullptr, &lat, g_tuneFrom) >= 16)
+            g_tuneLat[site] += lat, g_tuneFps[site] += fps, g_tuneN[site]++;
+        g_tuneFrom = (uint64_t)g_simId + 1; // the next window counts only frames from here
+        if (++g_tuneStep == 8)
+        {
+            g_tuneStep = -1;
+            g_tuned = true;
+            for (int i = 0; i < 2; i++)
+                if (g_tuneN[i])
+                    g_tuneLat[i] /= g_tuneN[i], g_tuneFps[i] /= g_tuneN[i];
+            g_tunedGame = g_tuneN[0] && (!g_tuneN[1] || (g_tuneLat[0] <= g_tuneLat[1] * 1.03 &&
+                                                       g_tuneFps[0] >= g_tuneFps[1] * 0.95));
+            Log("Reflex: game thread %.1f ms at %.0f FPS, after Present %.1f ms at %.0f FPS -> sleep %s",
+                g_tuneLat[0], g_tuneFps[0], g_tuneLat[1], g_tuneFps[1], g_tunedGame ? "on the game thread" : "after Present");
+        }
+    }
+    SetSleepSite();
+}
+
+// Every 2 s (boot thread): pick the source that starts each simulation frame.
+static void EvaluateFrameSources()
+{
+    static LONG64 lastPresents;
+    static double lastT;
+    double t = NowSec();
+    LONG64 p = g_presents, dp = p - lastPresents;
+    double dt = t - lastT;
+    lastPresents = p, lastT = t;
+    if (dt <= 0 || dp < 40 || dp / dt < 20)
+    {
+        ReflexTuneTick(false, 0);
+        return; // loading, paused or too slow to tell
+    }
+    struct TuneAfter
+    {
+        double fps;
+        ~TuneAfter() { ReflexTuneTick(true, fps); }
+    } tuneAfter{dp / dt};
+    int best = -1, bestSlot = -1;
+    char line[512];
+    int n = 0;
+    for (int s = 0; s < kSrcCount; s++)
+        for (int k = 0; k < kSrcThreads; k++)
+        {
+            SrcStat& st = g_src[s][k];
+            if (!st.tid)
+                continue;
+            LONG64 b = st.bursts, db = b - st.seenBursts;
+            st.seenBursts = b;
+            double ratio = (double)db / dp;
+            bool render = st.tid == g_presentTid || st.tid == g_ctxTid;
+            st.goodWindows = !render && ratio > 0.9 && ratio < 1.1 ? st.goodWindows + 1 : 0;
+            if (st.goodWindows >= 2 && best < 0)
+                best = s, bestSlot = k; // sources are in order of preference
+            if (n < (int)sizeof(line) - 80)
+                n += sprintf_s(line + n, sizeof(line) - n, " %s/t%lu %.2f%s", kSrcNames[s], st.tid, ratio,
+                               render ? "(render)" : "");
+        }
+    if (best == g_simSrc && bestSlot == g_simSlot)
+        return;
+    // Keep a working source through short dips (menus); give it up after 3 bad windows in a row.
+    if (best < 0 && g_simSrc >= 0 && g_src[g_simSrc][g_simSlot].goodWindows == 0)
+    {
+        static int bad;
+        if (++bad < 3)
+            return;
+        bad = 0;
+    }
+    else if (best < 0)
+        return;
+    InterlockedExchange(&g_simSlot, bestSlot);
+    InterlockedExchange(&g_simSrc, best);
+    g_tuned = false, g_tuneStep = -1; // compare the sleep sites again for the new frame start
+    Log("Reflex: frame start %s (bursts per present:%s)",
+        best >= 0 ? kSrcNames[best] : "after Present (render thread)", n ? line : " none");
+}
+
+// Render thread: first D3D call of a frame (from the context hooks) or Present, whichever comes first.
+static void ReflexRenderStart()
+{
+    if (GetCurrentThreadId() != g_ctxTid)
+        return;
+    g_rsPending = false;
+    uint64_t e = (uint64_t)g_simEnded, s = (uint64_t)g_simId;
+    uint64_t id = e > g_renderId ? e : s;
+    g_renderValid = id > g_renderId;
+    if (!g_renderValid)
+        return;
+    g_renderId = id;
+    SimEnd(id);
+    Marker(nv::RENDERSUBMIT_START, id);
+}
+
+static thread_local int t_inPresent;
+
+static void ReflexPresent(IDXGISwapChain* sc, bool before)
+{
+    if (!g_reflexDev)
+    {
+        ID3D11Device* d = nullptr;
+        if (sc && SUCCEEDED(sc->GetDevice(__uuidof(ID3D11Device), (void**)&d)))
+            ReflexSetDevice(d), d->Release();
+        if (!g_reflexDev)
+            return;
+    }
+    if (before)
+    {
+        ApplyReflex();
+        if (!g_ctxTid)
+            g_ctxTid = GetCurrentThreadId();
+        if (g_rsPending)
+            ReflexRenderStart();
+        if (g_renderValid)
+            Marker(nv::RENDERSUBMIT_END, g_renderId), Marker(nv::PRESENT_START, g_renderId);
+        return;
+    }
+    if (g_renderValid)
+        Marker(nv::PRESENT_END, g_renderId);
+    double t = NowSec();
+    if (g_lastPresentAt > 0)
+    {
+        NoteFrameTime(t - g_lastPresentAt);
+        double dt = std::min(t - g_lastPresentAt, 0.25);
+        g_presentDt = g_presentDt * 0.95 + dt * 0.05;
+        g_burstGap = std::min(std::max(g_presentDt * 0.3, 0.0003), 0.0015); // a pump loop is far tighter
+    }
+    g_lastPresentAt = t;
+    g_presentTid = GetCurrentThreadId();
+    InterlockedIncrement64(&g_presents);
+    bool sleepHere = g_cfg.reflexSleep != 0 && !g_sleepGame;
+    if (g_simSrc < 0)
+        SimFrameStart(false, sleepHere); // the render thread's next frame starts here
+    else if (sleepHere)
+        ReflexSleep();
+    g_rsPending = true;
+}
+
+typedef HRESULT(STDMETHODCALLTYPE* PFN_Present)(IDXGISwapChain*, UINT, UINT);
+typedef HRESULT(STDMETHODCALLTYPE* PFN_Present1)(IDXGISwapChain1*, UINT, UINT, const DXGI_PRESENT_PARAMETERS*);
+static PFN_Present g_origPresent;
+static PFN_Present1 g_origPresent1;
+
+static HRESULT STDMETHODCALLTYPE Hk_Present(IDXGISwapChain* sc, UINT sync, UINT flags)
+{
+    bool mark = !t_inPresent++ && !(flags & DXGI_PRESENT_TEST);
+    if (mark)
+        ReflexPresent(sc, true);
+    HRESULT hr = g_origPresent(sc, sync, flags);
+    if (mark)
+        ReflexPresent(sc, false);
+    t_inPresent--;
+    return hr;
+}
+
+static HRESULT STDMETHODCALLTYPE Hk_Present1(IDXGISwapChain1* sc, UINT sync, UINT flags,
+                                             const DXGI_PRESENT_PARAMETERS* pp)
+{
+    bool mark = !t_inPresent++ && !(flags & DXGI_PRESENT_TEST);
+    if (mark)
+        ReflexPresent(sc, true);
+    HRESULT hr = g_origPresent1(sc, sync, flags, pp);
+    if (mark)
+        ReflexPresent(sc, false);
+    t_inPresent--;
+    return hr;
+}
+
+// ---- input / message hooks (frame start candidates)
+typedef BOOL(WINAPI* PFN_PeekMessage)(LPMSG, HWND, UINT, UINT, UINT);
+typedef UINT(WINAPI* PFN_GetRawInputData)(HRAWINPUT, UINT, LPVOID, PUINT, UINT);
+typedef UINT(WINAPI* PFN_GetRawInputBuffer)(PRAWINPUT, PUINT, UINT);
+typedef DWORD(WINAPI* PFN_XInputGetState)(DWORD, void*);
+static PFN_PeekMessage g_origPeekW, g_origPeekA;
+static PFN_GetRawInputData g_origRawData;
+static PFN_GetRawInputBuffer g_origRawBuffer;
+
+static BOOL WINAPI Hk_PeekMessageW(LPMSG m, HWND h, UINT a, UINT b, UINT r)
+{
+    FrameSource(kSrcPeekW);
+    return g_origPeekW(m, h, a, b, r);
+}
+static BOOL WINAPI Hk_PeekMessageA(LPMSG m, HWND h, UINT a, UINT b, UINT r)
+{
+    FrameSource(kSrcPeekA);
+    return g_origPeekA(m, h, a, b, r);
+}
+static UINT WINAPI Hk_GetRawInputData(HRAWINPUT ri, UINT cmd, LPVOID d, PUINT sz, UINT hs)
+{
+    FrameSource(kSrcRawData);
+    return g_origRawData(ri, cmd, d, sz, hs);
+}
+static UINT WINAPI Hk_GetRawInputBuffer(PRAWINPUT d, PUINT sz, UINT hs)
+{
+    FrameSource(kSrcRawBuffer);
+    return g_origRawBuffer(d, sz, hs);
+}
+// XInput can come from several DLLs, DirectInput devices from A and W interfaces: one detour per target.
+template <int N> struct XInputHook
+{
+    static PFN_XInputGetState orig;
+    static DWORD WINAPI Fn(DWORD i, void* s)
+    {
+        FrameSource(kSrcXInput);
+        return orig(i, s);
+    }
+};
+template <int N> PFN_XInputGetState XInputHook<N>::orig;
+
+typedef HRESULT(STDMETHODCALLTYPE* PFN_DiState)(IUnknown*, DWORD, LPVOID);
+typedef HRESULT(STDMETHODCALLTYPE* PFN_DiData)(IUnknown*, DWORD, void*, LPDWORD, DWORD);
+typedef HRESULT(STDMETHODCALLTYPE* PFN_DiCreateDevice)(IUnknown*, REFGUID, IUnknown**, IUnknown*);
+typedef HRESULT(WINAPI* PFN_DirectInput8Create)(HINSTANCE, DWORD, REFIID, LPVOID*, IUnknown*);
+template <int N> struct DiHook
+{
+    static PFN_DiState origState;
+    static PFN_DiData origData;
+    static PFN_DiCreateDevice origCreate;
+    static HRESULT STDMETHODCALLTYPE State(IUnknown* d, DWORD n, LPVOID p)
+    {
+        FrameSource(kSrcDiState);
+        return origState(d, n, p);
+    }
+    static HRESULT STDMETHODCALLTYPE Data(IUnknown* d, DWORD cb, void* p, LPDWORD n, DWORD f)
+    {
+        FrameSource(kSrcDiData);
+        return origData(d, cb, p, n, f);
+    }
+    static HRESULT STDMETHODCALLTYPE Create(IUnknown* di, REFGUID g, IUnknown** dev, IUnknown* o);
+};
+template <int N> PFN_DiState DiHook<N>::origState;
+template <int N> PFN_DiData DiHook<N>::origData;
+template <int N> PFN_DiCreateDevice DiHook<N>::origCreate;
+
+static SRWLOCK g_hookLock = SRWLOCK_INIT;
+static void* g_hooked[32];
+static int g_hookedCount;
+
+// Detours `target` once (MinHook). Later calls for the same target do nothing.
+static bool Detour(void* target, void* hook, void** orig, const char* what)
+{
+    if (!target)
+        return false;
+    AcquireSRWLockExclusive(&g_hookLock);
+    bool done = false;
+    for (int i = 0; i < g_hookedCount; i++)
+        done |= g_hooked[i] == target;
+    MH_STATUS st = MH_OK;
+    if (!done && g_hookedCount < 32)
+    {
+        st = MH_CreateHook(target, hook, orig);
+        if (st == MH_OK)
+            st = MH_EnableHook(target);
+        if (st == MH_OK)
+            g_hooked[g_hookedCount++] = target;
+    }
+    ReleaseSRWLockExclusive(&g_hookLock);
+    if (!done)
+    {
+        HMODULE m = nullptr;
+        wchar_t mod[MAX_PATH] = L"?";
+        if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                               (LPCWSTR)target, &m))
+            GetModuleFileNameW(m, mod, MAX_PATH);
+        const wchar_t* base = wcsrchr(mod, L'\\');
+        Log("Hook %s at %p (%S): %s", what, target, base ? base + 1 : mod, st == MH_OK ? "ok" : MH_StatusToString(st));
+    }
+    return st == MH_OK;
+}
+
+static void HookDiDevice(IUnknown* dev);
+template <int N>
+HRESULT STDMETHODCALLTYPE DiHook<N>::Create(IUnknown* di, REFGUID g, IUnknown** dev, IUnknown* o)
+{
+    HRESULT hr = origCreate(di, g, dev, o);
+    if (SUCCEEDED(hr) && dev && *dev)
+        HookDiDevice(*dev);
+    return hr;
+}
+
+// Each DiHook instance serves one target function: the A and W interfaces have their own tables.
+static SRWLOCK g_diLock = SRWLOCK_INIT;
+static void *g_diStateT[2], *g_diDataT[2], *g_diCreateT[2];
+static int DiSlot(void* t, void** used) // instance for target t: 0 or 1, -1 = hooked already or none left
+{
+    AcquireSRWLockExclusive(&g_diLock);
+    int r = -1;
+    if (used[0] != t && used[1] != t)
+        for (int i = 0; i < 2 && r < 0; i++)
+            if (!used[i])
+                used[i] = t, r = i;
+    ReleaseSRWLockExclusive(&g_diLock);
+    return r;
+}
+
+// IDirectInputDevice8: GetDeviceState = slot 9, GetDeviceData = slot 10.
+static void HookDiDevice(IUnknown* dev)
+{
+    void** vt = *(void***)dev;
+    int a = DiSlot(vt[9], g_diStateT), b = DiSlot(vt[10], g_diDataT);
+    if (a == 0)
+        Detour(vt[9], (void*)DiHook<0>::State, (void**)&DiHook<0>::origState, "DirectInput GetDeviceState");
+    if (a == 1)
+        Detour(vt[9], (void*)DiHook<1>::State, (void**)&DiHook<1>::origState, "DirectInput GetDeviceState (2)");
+    if (b == 0)
+        Detour(vt[10], (void*)DiHook<0>::Data, (void**)&DiHook<0>::origData, "DirectInput GetDeviceData");
+    if (b == 1)
+        Detour(vt[10], (void*)DiHook<1>::Data, (void**)&DiHook<1>::origData, "DirectInput GetDeviceData (2)");
+}
+
+static PFN_DirectInput8Create g_origDi8Create;
+static HRESULT WINAPI Hk_DirectInput8Create(HINSTANCE h, DWORD v, REFIID iid, LPVOID* out, IUnknown* o)
+{
+    HRESULT hr = g_origDi8Create(h, v, iid, out, o);
+    if (SUCCEEDED(hr) && out && *out)
+    {
+        void** vt = *(void***)*out; // IDirectInput8: CreateDevice = slot 3
+        int a = DiSlot(vt[3], g_diCreateT);
+        if (a == 0)
+            Detour(vt[3], (void*)DiHook<0>::Create, (void**)&DiHook<0>::origCreate, "DirectInput CreateDevice");
+        if (a == 1)
+            Detour(vt[3], (void*)DiHook<1>::Create, (void**)&DiHook<1>::origCreate, "DirectInput CreateDevice (2)");
+    }
+    return hr;
+}
+
+// XInput DLLs may load late: called at start and again every few seconds.
+static void HookXInput()
+{
+    static const wchar_t* const kDlls[] = {L"xinput1_4.dll", L"xinput1_3.dll", L"xinput9_1_0.dll"};
+    static bool tried[3];
+    void* hooks[3] = {(void*)XInputHook<0>::Fn, (void*)XInputHook<1>::Fn, (void*)XInputHook<2>::Fn};
+    void** origs[3] = {(void**)&XInputHook<0>::orig, (void**)&XInputHook<1>::orig, (void**)&XInputHook<2>::orig};
+    for (int i = 0; i < 3; i++)
+        if (!tried[i])
+            if (HMODULE m = GetModuleHandleW(kDlls[i]))
+            {
+                tried[i] = true;
+                Detour((void*)GetProcAddress(m, "XInputGetState"), hooks[i], origs[i], "XInputGetState");
+            }
+}
+
+// Present / Present1 code inside dxgi.dll, read from a throwaway swap chain.
+static void HookPresent(PFN_D3D11_CREATE_DEVICE_AND_SWAP_CHAIN createSc)
+{
+    HWND w = CreateWindowExW(0, L"STATIC", L"NFSHeatDLSS", WS_POPUP, 0, 0, 64, 64, nullptr, nullptr, nullptr, nullptr);
+    DXGI_SWAP_CHAIN_DESC sd = {};
+    sd.BufferDesc.Width = sd.BufferDesc.Height = 64;
+    sd.BufferDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    sd.SampleDesc.Count = 1;
+    sd.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+    sd.BufferCount = 1;
+    sd.OutputWindow = w;
+    sd.Windowed = TRUE;
+    IDXGISwapChain* sc = nullptr;
+    ID3D11Device* dev = nullptr;
+    HRESULT hr = E_FAIL;
+    if (w && createSc)
+    {
+        InModScope g;
+        hr = createSc(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, 0, nullptr, 0, D3D11_SDK_VERSION, &sd, &sc, &dev,
+                      nullptr, nullptr);
+    }
+    if (SUCCEEDED(hr) && sc)
+    {
+        void** vt = *(void***)sc;
+        Detour(vt[8], (void*)Hk_Present, (void**)&g_origPresent, "IDXGISwapChain::Present");
+        IDXGISwapChain1* sc1 = nullptr;
+        if (SUCCEEDED(sc->QueryInterface(__uuidof(IDXGISwapChain1), (void**)&sc1)))
+        {
+            Detour((*(void***)sc1)[22], (void*)Hk_Present1, (void**)&g_origPresent1, "IDXGISwapChain1::Present1");
+            sc1->Release();
+        }
+    }
+    else
+        Log("Reflex: no swap chain for the Present hook (%08lX): markers and sleep after Present are off", hr);
+    SafeRelease(sc);
+    SafeRelease(dev);
+    if (w)
+        DestroyWindow(w);
+}
+
+static void InstallReflexHooks(PFN_D3D11_CREATE_DEVICE_AND_SWAP_CHAIN createSc)
+{
+    if (!g_cfg.reflexSleep && !g_cfg.reflex)
+        return;
+    MH_STATUS st = MH_Initialize();
+    if (st != MH_OK)
+    {
+        Log("Reflex: MinHook init failed (%s)", MH_StatusToString(st));
+        return;
+    }
+    HookPresent(createSc);
+    HMODULE u = GetModuleHandleW(L"user32.dll");
+    Detour((void*)GetProcAddress(u, "PeekMessageW"), (void*)Hk_PeekMessageW, (void**)&g_origPeekW, "PeekMessageW");
+    Detour((void*)GetProcAddress(u, "PeekMessageA"), (void*)Hk_PeekMessageA, (void**)&g_origPeekA, "PeekMessageA");
+    Detour((void*)GetProcAddress(u, "GetRawInputData"), (void*)Hk_GetRawInputData, (void**)&g_origRawData,
+           "GetRawInputData");
+    Detour((void*)GetProcAddress(u, "GetRawInputBuffer"), (void*)Hk_GetRawInputBuffer, (void**)&g_origRawBuffer,
+           "GetRawInputBuffer");
+    // DirectInput8Create of the system dinput8.dll (when the mod is dinput8.dll, that is g_realDll).
+    HMODULE di = g_thunkTargets[0] != (void*)ThunkMissing ? g_realDll : GetModuleHandleW(L"dinput8.dll");
+    if (di && di != g_self)
+        Detour((void*)GetProcAddress(di, "DirectInput8Create"), (void*)Hk_DirectInput8Create,
+               (void**)&g_origDi8Create, "DirectInput8Create");
+    HookXInput();
+}
+
+// Status line: Reflex state and the driver's latency report (averages over the last 64 frames).
+static void LogReflex()
+{
+    nv::SleepStatusParams rs;
+    if (!ReflexStatus(rs))
+        return;
+    double sim, render, gpu, total;
+    int n = LatencyReport(&sim, &render, &gpu, &total);
+    Log("Reflex: mode %d, frame start %s, sleep %s, driver low latency %s, game sleep %s, sleep interval %u us, "
+        "fullscreen VRR %d, control panel VSync %d, Reflex sleep %.2f ms per frame; %d frames: sim %.2f ms, "
+        "render submit %.2f ms, GPU %.2f ms, input -> GPU done %.2f ms",
+        g_reflexApplied & 15, g_simSrc >= 0 ? kSrcNames[g_simSrc] : "render thread",
+        g_cfg.reflexSleep == 0 ? "in the driver" : g_sleepGame ? "on the game thread" : "after Present",
+        rs.lowLatencyMode ? "on" : "off", rs.useGameSleep ? "yes" : "no", rs.sleepIntervalUs, rs.fsVrr, rs.cplVsyncOn,
+        g_sleepN ? g_sleepMs / g_sleepN : 0.0, n, sim, render, gpu, total);
+    const auto& f = g_lr.frameReport[63]; // newest frame, times relative to its simulation start (ms)
+    if (n && f.simStartTime)
+    {
+        auto r = [&](uint64_t x) { return x ? ((double)x - (double)f.simStartTime) / 1000 : -1.0; };
+        Log("Reflex: frame %llu: input %.2f, sim end %.2f, submit %.2f-%.2f, present %.2f-%.2f, driver %.2f-%.2f, "
+            "OS queue %.2f-%.2f, GPU %.2f-%.2f ms", f.frameID, r(f.inputSampleTime), r(f.simEndTime),
+            r(f.renderSubmitStartTime), r(f.renderSubmitEndTime), r(f.presentStartTime), r(f.presentEndTime),
+            r(f.driverStartTime), r(f.driverEndTime), r(f.osRenderQueueStartTime), r(f.osRenderQueueEndTime),
+            r(f.gpuRenderStartTime), r(f.gpuRenderEndTime));
+    }
+    g_sleepMs = 0, g_sleepN = 0;
+}
+
 static void STDMETHODCALLTYPE Hk_Dispatch(ID3D11DeviceContext* c, UINT x, UINT y, UINT z)
 {
+    if (g_rsPending)
+        ReflexRenderStart();
     if (!t_inMod && (g_taaCount || g_finalCount))
     {
         ID3D11ComputeShader* cs = nullptr;
@@ -832,6 +1612,15 @@ static void STDMETHODCALLTYPE Hk_Dispatch(ID3D11DeviceContext* c, UINT x, UINT y
         if (fin)
         {
             g_nFinal++;
+            g_ctxTid = GetCurrentThreadId();
+            if (!g_reflexDev)
+            {
+                ID3D11Device* d = nullptr;
+                c->GetDevice(&d);
+                ReflexSetDevice(d);
+                SafeRelease(d);
+            }
+            ApplyReflex();
             NoteFinalPass(c, finKind);
             bool up = g_upf.pending;
             g_upf.pending = false;
@@ -2299,6 +3088,7 @@ static bool InstallHooks()
         return false;
     }
     HookDeviceCreation(d3d11); // first, before the game creates its device; `create` stays the real one
+    InstallReflexHooks(g_realCreateDeviceSc);
     D3D_FEATURE_LEVEL fls[] = {D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0};
     ID3D11Device* dev = nullptr;
     ID3D11DeviceContext* ctx = nullptr;
@@ -2346,6 +3136,7 @@ static void LogStatus()
     g_gpuNotReady = g_gpuDisjoint = 0;
     memset(g_gpuMs, 0, sizeof(g_gpuMs)), memset(g_gpuN, 0, sizeof(g_gpuN));
     LogFps();
+    LogReflex();
     g_cpuModMs = 0, g_cpuModN = 0;
 }
 
@@ -2393,7 +3184,9 @@ static int g_menuSel;
 static bool g_menuDirty;
 static char g_toast[64];
 static double g_toastUntil;
-enum { kItemScale, kItemDlss, kItemUpscale, kItemPreset, kItemSave, kItemCount };
+enum { kItemScale, kItemDlss, kItemUpscale, kItemPreset, kItemReflex, kItemReflexSleep, kItemSave, kItemCount };
+static const int kSleepOrder[] = {1, 3, 2, 0}; // menu order of ReflexSleep values: auto, game, render, driver
+static const char* const kReflexNames[] = {"off", "on", "on + boost"};
 static const struct
 {
     float scale;
@@ -2448,9 +3241,17 @@ static void RebuildGrid()
             sprintf_s(b, "DLAA %ux%u", iw, ih);
         else
             sprintf_s(b, "DLSS waiting for the game");
-        if (g_fpsNow > 0)
-            sprintf_s(b + strlen(b), sizeof(b) - strlen(b), "  %.0f FPS", g_fpsNow);
+        float fps = g_presents && g_ftAvg > 0 ? 1000.0f / g_ftAvg : g_fpsNow; // Present-based when hooked
+        if (fps > 0)
+            sprintf_s(b + strlen(b), sizeof(b) - strlen(b), "  %.0f FPS", fps);
         GridPut(g, 1, 0, b, g_enabled ? cGreen : cYellow);
+        if (g_ftAvg > 0)
+        {
+            int k = sprintf_s(b, "Frame time %.1f ms (max %.1f)", g_ftAvg, g_ftMax);
+            if (g_latNow > 0)
+                sprintf_s(b + k, sizeof(b) - k, "  Input->GPU %.1f ms", g_latNow);
+            GridPut(g, 2, 0, b, cWhite);
+        }
         auto item = [&](int row, int id, const char* label, const char* value) {
             bool sel = g_menuSel == id;
             GridPut(g, row, 0, sel ? ">" : " ", cYellow);
@@ -2474,12 +3275,25 @@ static void RebuildGrid()
         item(4, kItemDlss, "DLSS", g_enabled ? "on" : "off (game TAA)");
         item(5, kItemUpscale, "Upscaling", g_cfg.upscale ? "on" : "off (DLAA only)");
         item(6, kItemPreset, "Preset", PresetName(g_cfg.preset));
-        item(7, kItemSave, g_menuDirty ? "Save to NFSHeatDLSS.ini (Enter) *" : "Save to NFSHeatDLSS.ini (Enter)", nullptr);
+        {
+            char rv[40];
+            bool unavailable = g_cfg.reflex && (g_reflexApplied & 15) == g_cfg.reflex && !g_reflexActive;
+            sprintf_s(rv, "%s%s", kReflexNames[g_cfg.reflex], unavailable ? " (unavailable)" : "");
+            item(7, kItemReflex, "NVIDIA Reflex", rv);
+            const char* now = g_tuneStep >= 0 ? "testing" : g_sleepGame ? "game thread" : "render thread";
+            int m = g_cfg.reflexSleep;
+            if (m == 1)
+                sprintf_s(rv, "auto: %s", now);
+            else
+                sprintf_s(rv, "%s", m == 3 ? (g_simSrc >= 0 ? "game thread" : "game thread (not found)") : m == 2 ? "render thread" : "driver");
+            item(8, kItemReflexSleep, "Reflex sleep", rv);
+        }
+        item(9, kItemSave, g_menuDirty ? "Save to NFSHeatDLSS.ini (Enter) *" : "Save to NFSHeatDLSS.ini (Enter)", nullptr);
         if (!g_scaleAddr)
-            GridPut(g, 9, 0, "Render resolution control not available yet:", cYellow),
-                GridPut(g, 10, 0, "using the game's Resolution Scale.", cYellow);
+            GridPut(g, 10, 0, "Render resolution control not available yet:", cYellow),
+                GridPut(g, 11, 0, "using the game's Resolution Scale.", cYellow);
         else
-            GridPut(g, 9, 0, "Keep the game's Resolution Scale at 100%.", cGrey);
+            GridPut(g, 10, 0, "Keep the game's Resolution Scale at 100%.", cGrey);
         GridPut(g, 12, 0, "Up/Down select  Left/Right change  Home/Esc close", cGrey);
         cols = kMenuCols, rows = kMenuRows;
     }
@@ -2556,8 +3370,13 @@ static void SaveMenuSettings()
     WritePrivateProfileStringW(L"DLSS", L"RenderScale", v, g_iniPath);
     swprintf_s(v, L"%d", g_cfg.preset);
     WritePrivateProfileStringW(L"DLSS", L"Preset", v, g_iniPath);
+    swprintf_s(v, L"%d", g_cfg.reflex);
+    WritePrivateProfileStringW(L"DLSS", L"Reflex", v, g_iniPath);
+    swprintf_s(v, L"%d", g_cfg.reflexSleep);
+    WritePrivateProfileStringW(L"DLSS", L"ReflexSleep", v, g_iniPath);
     g_menuDirty = false;
-    Log("Menu: settings saved (DLSS %d, upscale %d, preset %d)", (int)g_enabled, g_cfg.upscale, g_cfg.preset);
+    Log("Menu: settings saved (DLSS %d, upscale %d, preset %d, reflex %d)", (int)g_enabled, g_cfg.upscale, g_cfg.preset,
+        g_cfg.reflex);
 }
 
 // Called every 25 ms from the input thread.
@@ -2630,6 +3449,22 @@ static void MenuTick()
                 g_cfg.preset = kPresets[i].value, g_menuDirty = true;
                 InterlockedExchange(&g_wantRecreate, 1);
                 Log("Menu: preset %s", kPresets[i].name);
+                break;
+            }
+            case kItemReflex:
+                g_cfg.reflex = (g_cfg.reflex + (dir ? dir : 1) + 3) % 3, g_menuDirty = true;
+                Log("Menu: Reflex %s", kReflexNames[g_cfg.reflex]);
+                break;
+            case kItemReflexSleep:
+            {
+                int i = 0;
+                while (i < 3 && kSleepOrder[i] != g_cfg.reflexSleep)
+                    i++;
+                g_cfg.reflexSleep = kSleepOrder[(i + (dir ? dir : 1) + 4) % 4], g_menuDirty = true;
+                if (g_cfg.reflexSleep == 1)
+                    g_tuned = false; // auto: compare again
+                SetSleepSite();
+                Log("Menu: Reflex sleep %d (1 auto, 3 game thread, 2 render thread, 0 driver)", g_cfg.reflexSleep);
                 break;
             }
             case kItemSave:
@@ -3120,6 +3955,27 @@ static void RunCommand(const char* line)
         g_menuDrawnAt = g_menuInputAt = NowSec();
         RebuildGrid();
     }
+    else if (!_stricmp(line, "menutext")) // the menu as text in the log (no screen needed)
+    {
+        bool was = g_menuOpen;
+        g_menuOpen = true;
+        RebuildGrid();
+        AcquireSRWLockShared(&g_gridLock);
+        for (int r = 0; r < g_gridRows; r++)
+        {
+            char row[kMenuCols + 1];
+            for (int c = 0; c < kMenuCols; c++)
+                row[c] = (char)(g_grid[r * kMenuCols + c] & 0xFF) ? (char)(g_grid[r * kMenuCols + c] & 0xFF) : ' ';
+            int n = kMenuCols;
+            while (n > 0 && row[n - 1] == ' ')
+                n--;
+            row[n] = 0;
+            Log("Menu | %s", row);
+        }
+        ReleaseSRWLockShared(&g_gridLock);
+        g_menuOpen = was;
+        RebuildGrid();
+    }
     else if (!_stricmp(line, "shot"))
     {
         if (g_gridRows == 0)
@@ -3143,6 +3999,13 @@ static void RunCommand(const char* line)
         Log("Render scale %.2f%s", g_cfg.renderScale, g_scaleAddr ? "" : " (address not found yet)");
         RebuildGrid();
     }
+    else if (!_strnicmp(line, "reflexsleep ", 12))
+    {
+        g_cfg.reflexSleep = std::min(std::max(atoi(line + 12), 0), 3);
+        Log("Reflex: sleep site %d (1 auto, 2 after Present, 3 game thread, 0 driver only)", g_cfg.reflexSleep);
+    }
+    else if (!_stricmp(line, "reflextune"))
+        g_tuned = false, Log("Reflex: sleep sites will be compared again");
     else if (!_stricmp(line, "reload"))
     {
         // Jitter/MV scales apply at once; preset and flags need a new feature.
@@ -3155,7 +4018,7 @@ static void RunCommand(const char* line)
             g_cfg.colorClamp);
     }
     else
-        Log("Unknown command (on, off, toggle, snap, diag [n], reset, status, reload)");
+        Log("Unknown command (on, off, toggle, snap, diag [n], reset, status, reload, reflexsleep 0-3, reflextune)");
 }
 
 static void PollCommandFile()
@@ -3200,7 +4063,7 @@ static DWORD WINAPI BootThread(LPVOID)
     if (HANDLE mt = CreateThread(nullptr, 0, MenuThread, nullptr, 0, nullptr))
         CloseHandle(mt);
     bool keyWasDown = false;
-    double lastStats = NowSec(), lastCmd = 0;
+    double lastStats = NowSec(), lastCmd = 0, lastReflex = 0, lastLat = 0;
     for (;;)
     {
         Sleep(25);
@@ -3213,6 +4076,21 @@ static DWORD WINAPI BootThread(LPVOID)
         {
             lastCmd = t;
             PollCommandFile();
+        }
+        if (t - lastLat >= 0.5)
+        {
+            lastLat = t;
+            double lat = 0;
+            g_latNow = LatencyReport(nullptr, nullptr, nullptr, &lat) >= 8 ? (float)lat : 0.0f;
+            nv::SleepStatusParams rs;
+            if (ReflexStatus(rs))
+                InterlockedExchange(&g_reflexActive, rs.lowLatencyMode); // the driver takes a moment to report it
+        }
+        if (t - lastReflex >= 2.0)
+        {
+            lastReflex = t;
+            HookXInput();
+            EvaluateFrameSources();
         }
         if (g_cfg.statsEverySec > 0 && t - lastStats >= g_cfg.statsEverySec)
         {

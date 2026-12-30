@@ -18,8 +18,13 @@ where the TAA output went (DLAA) or upscales the low-resolution image to your sc
 - DLSS presets F, J, K, L and M (CNN, DLSS 4 and DLSS 4.5 transformer models).
 - Render resolution chosen in the mod menu: 100% (DLAA), 77%, 67% (Quality), 58% (Balanced),
   50% (Performance), 33% (Ultra Performance). Leave the game's own Resolution Scale at 100%.
-- In-game menu (**Home**) for render resolution, DLSS on/off, upscaling on/off and preset, with live
-  FPS. **F10** switches between DLSS and the game's TAA for comparison.
+- NVIDIA Reflex Low Latency (off / on / on + boost), on by default, integrated the way games with
+  built-in Reflex do it: the Reflex sleep runs at the start of the game's own frame, before it reads
+  input, with the full set of latency markers. The CPU no longer runs frames ahead of the GPU, which
+  cuts input lag a lot when the GPU is the bottleneck. The log shows the driver's measured latency.
+- In-game menu (**Home**) for render resolution, DLSS on/off, upscaling on/off, preset, Reflex and
+  where Reflex sleeps, with live FPS, frame time (average and worst over the last half second) and
+  Reflex's measured input-to-GPU latency, so settings can be compared on the spot. **F10** switches between DLSS and the game's TAA for comparison.
 - Sharper textures while upscaling (texture detail follows the output resolution, as in games with
   built-in DLSS).
 - Cleans the game's motion data before DLSS sees it, so fast driving and nitrous stay artifact free.
@@ -103,7 +108,8 @@ Need for Speed Heat uses Frostbite on D3D11, with everything on the immediate co
 
 1. **Proxy and hooks.** `dinput8.dll` forwards the real system DLL and hooks D3D11 by patching the
    context's static vtable template inside `d3d11.dll` (per-object vtables do not hold). No swap-chain
-   hooks: they crash with the Steam overlay.
+   vtable hooks: they crash with the Steam overlay. Present is hooked inside `dxgi.dll`'s code instead
+   (MinHook), for Reflex.
 2. **TAA pass.** Shaders carry no names, so the TAA compute shader is identified by its bytecode
    hash. At its dispatch the mod reads depth, velocity and colour, cleans them (NaN/Inf, garbage
    motion near the screen edges), and runs DLSS.
@@ -139,6 +145,10 @@ MIT. See [LICENSE](LICENSE).
 
 - **mirb-404**: author. Research, in-game testing and development of this mod, built together with
   Claude Code.
+- NVIDIA NVAPI ([NVAPI SDK](https://github.com/NVIDIA/nvapi), MIT): Reflex struct layouts and
+  interface IDs. NVAPI itself is loaded from the driver.
+- [MinHook](https://github.com/TsudaKageyu/minhook) by Tsuda Kageyu (BSD 2-clause), in
+  `mod/src/minhook`: inline hooks for Present and the game's input functions.
 - NVIDIA DLSS / NGX ([DLSS SDK](https://github.com/NVIDIA/DLSS)). No NVIDIA binaries are included:
   the NGX core comes from the driver, and `nvngx_dlss.dll` from NVIDIA's DLSS SDK.
 - GRB-DLSS 1.1 by Umair Bin Mohammad (MIT), the DLSS mod for Ghost Recon Breakpoint: the overall

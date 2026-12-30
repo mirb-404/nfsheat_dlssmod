@@ -18,7 +18,9 @@ Uninstall: delete those three files and the `NFSHeatDLSS` folder.
 ## Use
 
 - **Home** opens the menu: render resolution (100% DLAA, 77/67/58/50/33%, or the game's setting),
-  DLSS on/off, upscaling on/off, preset, Save to ini. Up/Down select, Left/Right change, Enter on
+  DLSS on/off, upscaling on/off, preset, NVIDIA Reflex (off / on / on + boost), Reflex sleep (auto /
+  game thread / render thread / driver), Save to ini. The top shows FPS, frame time (average and
+  max over 0.5 s) and Reflex input -> GPU done latency. Up/Down select, Left/Right change, Enter on
   Save, Home or Esc close. Game keys are blocked while it is open. Failsafes: it closes by itself
   when it is not on screen for 1 s (loading) or after 60 s without a key.
 - Render resolution from the menu needs the engine's render scale, which the mod looks up through
@@ -37,6 +39,13 @@ Uninstall: delete those three files and the `NFSHeatDLSS` folder.
   scales apply at once, preset and flags rebuild the DLSS feature), `menu`, `shot` (PNG of the
   final output), `fps`, `finaldiag`, `scale <0..1>`, and the memory search used to find the render
   scale: `scan <value>`, `next <value>`, `cands`, `poke <i> <value>`, `usecand <i>`, `ptrscan`, `dump`.
+  Reflex: `reflexsleep <0-3>` (sleep site, see the ini), `reflextune` (compare the sleep sites again).
+  `menutext` writes the menu as text into the log.
+- NVIDIA Reflex: the mod hooks Present (inside `dxgi.dll`) and the game's input and message functions
+  (PeekMessage, raw input, XInput, DirectInput), finds the call that starts each game-thread frame,
+  and runs `NvAPI_D3D_Sleep` plus the simulation / render-submit / present latency markers there, as
+  built-in Reflex does. Each status logs the driver's latency report (input -> GPU done) and the
+  newest frame's timeline.
 - Every status also logs the cost (GPU ms of the mod's passes against the game's own, mod CPU ms per
   frame) and FPS per mode and render size: game TAA (DLSS off), DLAA, DLSS, with average and 1% low.
 
