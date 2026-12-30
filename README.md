@@ -1,16 +1,26 @@
 
 # NFS Heat DLSS
 
-NVIDIA DLSS Super Resolution and DLAA for **Need for Speed Heat** (DirectX 11).
+NVIDIA DLSS Super Resolution, DLAA and NVIDIA Reflex for **Need for Speed Heat** (DirectX 11).
 
 By **mirb-404**.
 
 The game only ships its own temporal AA (TAA). This mod replaces that TAA pass with DLSS. It feeds
 DLSS the game's own colour, depth, motion vectors and camera jitter, and either writes the result back
 where the TAA output went (DLAA) or upscales the low-resolution image to your screen resolution
-(DLSS). Post-processing, HUD and menus stay the game's own.
+(DLSS). Post-processing, HUD and menus stay the game's own. NVIDIA Reflex is added the way games
+with built-in Reflex do it, to cut input lag.
 
-<img width="597" height="335" alt="images" src="https://github.com/user-attachments/assets/0bf24adb-10c3-4cc8-b6a2-4a9eed740ac2" />
+<table>
+  <tr>
+    <td><img width="597" height="335" alt="Need for Speed Heat" src="https://github.com/user-attachments/assets/0bf24adb-10c3-4cc8-b6a2-4a9eed740ac2" /></td>
+    <td align="center">
+      <img alt="NVIDIA DLSS 4.5" src="https://img.shields.io/badge/NVIDIA-DLSS%204.5-76B900?style=for-the-badge&logo=nvidia&logoColor=white" /><br /><br />
+      <img alt="NVIDIA DLAA" src="https://img.shields.io/badge/NVIDIA-DLAA-76B900?style=for-the-badge&logo=nvidia&logoColor=white" /><br /><br />
+      <img alt="NVIDIA Reflex" src="https://img.shields.io/badge/NVIDIA-Reflex-76B900?style=for-the-badge&logo=nvidia&logoColor=white" />
+    </td>
+  </tr>
+</table>
 
 ## Features
 
@@ -18,13 +28,11 @@ where the TAA output went (DLAA) or upscales the low-resolution image to your sc
 - DLSS presets F, J, K, L and M (CNN, DLSS 4 and DLSS 4.5 transformer models).
 - Render resolution chosen in the mod menu: 100% (DLAA), 77%, 67% (Quality), 58% (Balanced),
   50% (Performance), 33% (Ultra Performance). Leave the game's own Resolution Scale at 100%.
-- NVIDIA Reflex Low Latency (off / on / on + boost), on by default, integrated the way games with
-  built-in Reflex do it: the Reflex sleep runs at the start of the game's own frame, before it reads
-  input, with the full set of latency markers. The CPU no longer runs frames ahead of the GPU, which
-  cuts input lag a lot when the GPU is the bottleneck. The log shows the driver's measured latency.
+- NVIDIA Reflex Low Latency (off / on / on + boost), on by default. See [NVIDIA Reflex](#nvidia-reflex).
 - In-game menu (**Home**) for render resolution, DLSS on/off, upscaling on/off, preset, Reflex and
-  where Reflex sleeps, with live FPS, frame time (average and worst over the last half second) and
-  Reflex's measured input-to-GPU latency, so settings can be compared on the spot. **F10** switches between DLSS and the game's TAA for comparison.
+  where Reflex sleeps. It shows live FPS, frame time (average and worst over the last half second)
+  and Reflex's measured input-to-GPU latency, so settings can be compared on the spot. **F10**
+  switches between DLSS and the game's TAA for comparison.
 - Sharper textures while upscaling (texture detail follows the output resolution, as in games with
   built-in DLSS).
 - Cleans the game's motion data before DLSS sees it, so fast driving and nitrous stay artifact free.
@@ -32,7 +40,7 @@ where the TAA output went (DLAA) or upscales the low-resolution image to your sc
 
 ## Requirements
 
-- An NVIDIA RTX GPU and a current driver.
+- An NVIDIA RTX GPU and a current driver (Reflex comes with the driver; nothing extra to install).
 - **NVIDIA's DLSS runtime, `nvngx_dlss.dll` (310.x or newer), in the game folder.** NFS Heat has no
   DLSS support of its own, so it ships no DLSS DLL. Get it from NVIDIA's official
   [DLSS SDK](https://github.com/NVIDIA/DLSS) (`lib/Windows_x86_64/rel/nvngx_dlss.dll`).
@@ -44,7 +52,7 @@ where the TAA output went (DLAA) or upscales the low-resolution image to your sc
 
 ## Install
 
-1. Download `NFSHeatDLSS-v0.4.4.zip` from the [latest release](../../releases/latest) and unpack it.
+1. Download `NFSHeatDLSS-v0.5.0.zip` from the [latest release](../../releases/latest) and unpack it.
 2. Copy `dinput8.dll` and `NFSHeatDLSS.ini` into the game folder, next to `NeedForSpeedHeat.exe`
    (for Steam: right-click the game, Manage, Browse local files).
 3. Put `nvngx_dlss.dll` (see Requirements) in the same folder. **This step is required**: without it
@@ -75,6 +83,41 @@ To uninstall, delete `dinput8.dll`, `NFSHeatDLSS.ini`, `nvngx_dlss.dll` and the 
 Game keys are blocked while the menu is open. The menu closes by itself during loading screens and
 after 60 seconds without a key.
 
+## NVIDIA Reflex
+
+Without Reflex, the CPU prepares frames ahead of the GPU and they wait in a queue, so what you see
+was decided from input read several frames ago. Reflex holds the CPU back just enough that each
+frame reaches the GPU as soon as the GPU is free, so the queue stays empty.
+
+The mod adds it the way games with built-in Reflex do:
+
+- The Reflex sleep (`NvAPI_D3D_Sleep`) runs at the start of the game's own frame, right before the
+  game reads input. The mod finds that point by itself: it watches the game's input and window
+  message calls and picks the one that starts each frame on the game thread.
+- It sends the full set of Reflex latency markers (simulation, render submit, present), so the
+  driver can tune its sleep and report the latency.
+- With the default `ReflexSleep=1` (auto), the mod spends the first 16 s of driving comparing a
+  sleep on the game thread with a sleep after Present, and keeps the one with lower measured latency.
+
+In the menu:
+
+| Row | Values |
+|---|---|
+| NVIDIA Reflex | off, on, on + boost (boost keeps the GPU at full clocks: a little lower latency, more power) |
+| Reflex sleep | auto, game thread, render thread, driver |
+
+The second line of the menu shows `Frame time` and `Input->GPU`: the driver's measured time from the
+game reading input to the GPU finishing that frame. Change a setting and watch both numbers for a few
+seconds to compare.
+
+Reflex helps most when the GPU is the bottleneck (high settings, high resolution, DLAA). When the CPU
+is the bottleneck there is little queue to remove, and frame rate stays the same. In a test program
+built like Frostbite (game thread plus render thread) and limited by the GPU to 27 FPS, input to GPU
+done went from 182 ms with Reflex off to 46 ms with Reflex on.
+
+Every status line in the log has a `Reflex:` entry with the driver state, where the sleep runs and
+the latency report.
+
 ## Performance notes
 
 DLSS cost depends on the **output** resolution, not the render resolution. Measured on an RTX 3050 Ti
@@ -101,6 +144,12 @@ Every status line in `NFSHeatDLSS\NFSHeatDLSS.log` shows the measured cost and t
   render-scale setting in this game version. Use the game's own Resolution Scale instead; DLSS
   upscaling still works.
 - **Image looks soft at 50%**: use 67% (Quality), and turn off motion blur and film grain in the game.
+- **Menu shows "NVIDIA Reflex on (unavailable)"**: the driver did not turn Reflex on. Update the
+  NVIDIA driver; the log line `Reflex: NVAPI ...` says whether NVAPI loaded.
+- **Menu shows "Reflex sleep game thread (not found)"**: the mod has not found the game's frame start
+  yet (it needs a few seconds of steady play). Use auto or render thread.
+- **Game crashes at startup after updating**: set `Reflex=0` and `ReflexSleep=0` in
+  `NFSHeatDLSS.ini`. That turns off the hooks Reflex needs; DLSS keeps working.
 
 ## How it works
 
@@ -121,6 +170,11 @@ Need for Speed Heat uses Frostbite on D3D11, with everything on the immediate co
 5. **Render scale.** The mod writes the engine's render-scale value, found through fixed pointers in
    the exe and checked against the real render size each session.
 6. **Menu.** Drawn by a compute shader straight into the game's final image.
+7. **Reflex.** NVAPI is loaded from the driver. MinHook hooks Present inside `dxgi.dll` and the
+   game's input and message functions (PeekMessage, raw input, XInput, DirectInput). The call that
+   starts each game-thread frame is found by counting call bursts per presented frame; the Reflex
+   sleep and simulation markers go there, render-submit markers at the render thread's first D3D
+   call, present markers around Present.
 
 Details: [`mod/README.md`](mod/README.md) and the header of
 [`mod/src/dlssmod.cpp`](mod/src/dlssmod.cpp).
