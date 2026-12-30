@@ -83,6 +83,30 @@ To uninstall, delete `dinput8.dll`, `NFSHeatDLSS.ini`, `nvngx_dlss.dll` and the 
 Game keys are blocked while the menu is open. The menu closes by itself during loading screens and
 after 60 seconds without a key.
 
+<p align="center">
+  <img src="docs/images/menu.png" width="800" alt="The Home menu in game: DLSS mode and FPS, frame time and Reflex latency, then the settings" />
+</p>
+
+## DLSS and Upscaling: what each switch does
+
+They are two different switches:
+
+- **DLSS** decides who does the anti-aliasing: DLSS (on) or the game's own TAA (off).
+- **Upscaling** decides who brings the render resolution up to your screen resolution: DLSS (on) or
+  the game (off, "DLAA only" in the menu).
+
+| DLSS | Upscaling | Render resolution | Result |
+|---|---|---|---|
+| on | on | below 100% | DLSS Super Resolution: renders smaller, DLSS outputs full resolution. Best for frame rate |
+| on | any | 100% | **DLAA**: no upscaling, DLSS only cleans and sharpens the full-resolution image. Best image |
+| on | off | below 100% | DLSS anti-aliasing at the lower resolution, then the game's own stretch: softer, rarely useful |
+| off | any | any | The game's own TAA (as without the mod) |
+
+**Want no upscaling, just a sharper image than the game's TAA?** Set Render resolution to
+**100% DLAA**. Turning Upscaling off at a lower resolution does not do that: the image is still
+rendered smaller, only stretched by the game instead of DLSS. DLAA costs more GPU time than the
+game's TAA (see Performance notes).
+
 ## NVIDIA Reflex
 
 Without Reflex, the CPU prepares frames ahead of the GPU and they wait in a queue, so what you see
