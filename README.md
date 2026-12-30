@@ -38,6 +38,11 @@ top, to cut input lag.
 - Cleans the game's motion data before DLSS sees it, so fast driving and nitrous stay artifact free.
 - A log with what the mod does, its GPU cost and FPS per mode.
 
+<p align="center">
+  <img src="docs/images/menu.png" width="800" alt="The mod menu in game, opened with the Home key" /><br />
+  <em>Press <b>Home</b> in gameplay to open the mod menu: DLSS mode and FPS, frame time and Reflex latency, then the settings.</em>
+</p>
+
 ## Requirements
 
 - An NVIDIA RTX GPU and a current driver (Reflex comes with the driver; nothing extra to install).
@@ -82,6 +87,26 @@ To uninstall, delete `dinput8.dll`, `NFSHeatDLSS.ini`, `nvngx_dlss.dll` and the 
 
 Game keys are blocked while the menu is open. The menu closes by itself during loading screens and
 after 60 seconds without a key.
+
+## DLSS and Upscaling: what each switch does
+
+They are two different switches:
+
+- **DLSS** decides who does the anti-aliasing: DLSS (on) or the game's own TAA (off).
+- **Upscaling** decides who brings the render resolution up to your screen resolution: DLSS (on) or
+  the game (off, "DLAA only" in the menu).
+
+| DLSS | Upscaling | Render resolution | Result |
+|---|---|---|---|
+| on | on | below 100% | DLSS Super Resolution: renders smaller, DLSS outputs full resolution. Best for frame rate |
+| on | any | 100% | **DLAA**: no upscaling, DLSS only cleans and sharpens the full-resolution image. Best image |
+| on | off | below 100% | DLSS anti-aliasing at the lower resolution, then the game's own stretch: softer, rarely useful |
+| off | any | any | The game's own TAA (as without the mod) |
+
+**Want no upscaling, just a sharper image than the game's TAA?** Set Render resolution to
+**100% DLAA**. Turning Upscaling off at a lower resolution does not do that: the image is still
+rendered smaller, only stretched by the game instead of DLSS. DLAA costs more GPU time than the
+game's TAA (see Performance notes).
 
 ## NVIDIA Reflex
 
